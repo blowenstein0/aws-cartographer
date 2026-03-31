@@ -1,0 +1,8 @@
+{
+  "app": "python3 app.py",
+  "context": {
+    "scan_schedule": "rate(7 days)",
+    "target_role_arn": "",
+    "notification_email": ""
+  }
+}

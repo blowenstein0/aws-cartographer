@@ -1,0 +1,277 @@
+"""Scan networking services: VPC, ELB, CloudFront, Route 53, API Gateway, NAT Gateway."""
+
+from cartographer.scanners import BaseScanner
+
+
+class NetworkingScanner(BaseScanner):
+    def scan(self):
+        results = {}
+
+        vpcs = self._scan_vpcs()
+        if vpcs:
+            results["vpcs"] = vpcs
+
+        subnets = self._scan_subnets()
+        if subnets:
+            results["subnets"] = subnets
+
+        load_balancers = self._scan_elb()
+        if load_balancers:
+            results["load_balancers"] = load_balancers
+
+        target_groups = self._scan_target_groups()
+        if target_groups:
+            results["target_groups"] = target_groups
+
+        nat_gateways = self._scan_nat_gateways()
+        if nat_gateways:
+            results["nat_gateways"] = nat_gateways
+
+        api_gateways = self._scan_api_gateway()
+        if api_gateways:
+            results["api_gateways"] = api_gateways
+
+        api_gw_v2 = self._scan_api_gateway_v2()
+        if api_gw_v2:
+            results["api_gateways_v2"] = api_gw_v2
+
+        # Global services - scan only in us-east-1
+        if self.region == "us-east-1":
+            distributions = self._scan_cloudfront()
+            if distributions:
+                results["cloudfront_distributions"] = distributions
+
+            hosted_zones, records = self._scan_route53()
+            if hosted_zones:
+                results["route53_hosted_zones"] = hosted_zones
+            if records:
+                results["route53_records"] = records
+
+        return results
+
+    def _scan_vpcs(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        vpcs = []
+        raw = self._safe_call(lambda: ec2.describe_vpcs()["Vpcs"], default=[])
+        for vpc in raw:
+            name = ""
+            for tag in vpc.get("Tags", []):
+                if tag["Key"] == "Name":
+                    name = tag["Value"]
+            vpcs.append({
+                "id": vpc["VpcId"],
+                "type": "vpc",
+                "region": self.region,
+                "name": name or vpc["VpcId"],
+                "cidr": vpc.get("CidrBlock"),
+                "is_default": vpc.get("IsDefault", False),
+                "state": vpc.get("State"),
+                "tags": {t["Key"]: t["Value"] for t in vpc.get("Tags", [])},
+            })
+        return vpcs
+
+    def _scan_subnets(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        subnets = []
+        raw = self._safe_call(lambda: ec2.describe_subnets()["Subnets"], default=[])
+        for s in raw:
+            name = ""
+            for tag in s.get("Tags", []):
+                if tag["Key"] == "Name":
+                    name = tag["Value"]
+            subnets.append({
+                "id": s["SubnetId"],
+                "type": "subnet",
+                "region": self.region,
+                "name": name or s["SubnetId"],
+                "vpc_id": s["VpcId"],
+                "cidr": s.get("CidrBlock"),
+                "az": s.get("AvailabilityZone"),
+                "public": s.get("MapPublicIpOnLaunch", False),
+            })
+        return subnets
+
+    def _scan_elb(self):
+        elbv2 = self.session.client("elbv2", region_name=self.region)
+        lbs = []
+        paginator = elbv2.get_paginator("describe_load_balancers")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            for lb in page.get("LoadBalancers", []):
+                # Get target groups for this LB
+                tg_arns = []
+                tgs = self._safe_call(
+                    lambda: elbv2.describe_target_groups(LoadBalancerArn=lb["LoadBalancerArn"])["TargetGroups"],
+                    default=[],
+                )
+                tg_arns = [tg["TargetGroupArn"] for tg in tgs]
+
+                lbs.append({
+                    "arn": lb["LoadBalancerArn"],
+                    "id": lb["LoadBalancerName"],
+                    "type": "load_balancer",
+                    "region": self.region,
+                    "name": lb["LoadBalancerName"],
+                    "lb_type": lb.get("Type"),
+                    "scheme": lb.get("Scheme"),
+                    "dns_name": lb.get("DNSName"),
+                    "vpc_id": lb.get("VpcId"),
+                    "state": lb.get("State", {}).get("Code"),
+                    "azs": [az["ZoneName"] for az in lb.get("AvailabilityZones", [])],
+                    "security_groups": lb.get("SecurityGroups", []),
+                    "target_group_arns": tg_arns,
+                })
+        return lbs
+
+    def _scan_target_groups(self):
+        elbv2 = self.session.client("elbv2", region_name=self.region)
+        target_groups = []
+        paginator = elbv2.get_paginator("describe_target_groups")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            for tg in page.get("TargetGroups", []):
+                target_groups.append({
+                    "arn": tg["TargetGroupArn"],
+                    "id": tg["TargetGroupName"],
+                    "type": "target_group",
+                    "region": self.region,
+                    "name": tg["TargetGroupName"],
+                    "protocol": tg.get("Protocol"),
+                    "port": tg.get("Port"),
+                    "target_type": tg.get("TargetType"),
+                    "vpc_id": tg.get("VpcId"),
+                    "health_check_path": tg.get("HealthCheckPath"),
+                })
+        return target_groups
+
+    def _scan_nat_gateways(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        nats = []
+        raw = self._safe_call(lambda: ec2.describe_nat_gateways()["NatGateways"], default=[])
+        for ng in raw:
+            name = ""
+            for tag in ng.get("Tags", []):
+                if tag["Key"] == "Name":
+                    name = tag["Value"]
+            nats.append({
+                "id": ng["NatGatewayId"],
+                "type": "nat_gateway",
+                "region": self.region,
+                "name": name or ng["NatGatewayId"],
+                "vpc_id": ng.get("VpcId"),
+                "subnet_id": ng.get("SubnetId"),
+                "state": ng.get("State"),
+                "connectivity_type": ng.get("ConnectivityType"),
+            })
+        return nats
+
+    def _scan_api_gateway(self):
+        apigw = self.session.client("apigateway", region_name=self.region)
+        apis = []
+        raw = self._safe_call(lambda: apigw.get_rest_apis()["items"], default=[])
+        for api in raw:
+            # Get integrations to find Lambda targets
+            integration_uris = []
+            resources = self._safe_call(
+                lambda: apigw.get_resources(restApiId=api["id"])["items"],
+                default=[],
+            )
+            for resource in resources:
+                for method in resource.get("resourceMethods", {}).keys():
+                    integration = self._safe_call(
+                        lambda: apigw.get_integration(
+                            restApiId=api["id"],
+                            resourceId=resource["id"],
+                            httpMethod=method,
+                        ),
+                        default={},
+                    )
+                    uri = integration.get("uri", "")
+                    if "lambda" in uri or "arn:aws:" in uri:
+                        integration_uris.append(uri)
+
+            apis.append({
+                "id": api["id"],
+                "type": "api_gateway",
+                "region": self.region,
+                "name": api.get("name"),
+                "description": api.get("description"),
+                "endpoint_type": api.get("endpointConfiguration", {}).get("types", []),
+                "integration_uris": integration_uris,
+            })
+        return apis
+
+    def _scan_api_gateway_v2(self):
+        apigw2 = self.session.client("apigatewayv2", region_name=self.region)
+        apis = []
+        raw = self._safe_call(lambda: apigw2.get_apis()["Items"], default=[])
+        for api in raw:
+            apis.append({
+                "id": api["ApiId"],
+                "type": "api_gateway_v2",
+                "region": self.region,
+                "name": api.get("Name"),
+                "protocol": api.get("ProtocolType"),
+                "endpoint": api.get("ApiEndpoint"),
+            })
+        return apis
+
+    def _scan_cloudfront(self):
+        cf = self.session.client("cloudfront", region_name=self.region)
+        distributions = []
+        paginator = cf.get_paginator("list_distributions")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            dist_list = page.get("DistributionList", {})
+            for dist in dist_list.get("Items", []):
+                origins = []
+                for origin in dist.get("Origins", {}).get("Items", []):
+                    origins.append(origin.get("DomainName", ""))
+
+                distributions.append({
+                    "id": dist["Id"],
+                    "arn": dist["ARN"],
+                    "type": "cloudfront_distribution",
+                    "region": "global",
+                    "name": dist.get("Comment") or dist["Id"],
+                    "domain_name": dist.get("DomainName"),
+                    "status": dist.get("Status"),
+                    "enabled": dist.get("Enabled"),
+                    "origins": origins,
+                    "aliases": dist.get("Aliases", {}).get("Items", []),
+                })
+        return distributions
+
+    def _scan_route53(self):
+        r53 = self.session.client("route53", region_name=self.region)
+        hosted_zones = []
+        records = []
+
+        zones = self._safe_call(lambda: r53.list_hosted_zones()["HostedZones"], default=[])
+        for zone in zones:
+            hosted_zones.append({
+                "id": zone["Id"].split("/")[-1],
+                "type": "route53_hosted_zone",
+                "region": "global",
+                "name": zone["Name"],
+                "private": zone.get("Config", {}).get("PrivateZone", False),
+                "record_count": zone.get("ResourceRecordSetCount"),
+            })
+
+            # Get records for this zone
+            zone_records = self._safe_call(
+                lambda: r53.list_resource_record_sets(HostedZoneId=zone["Id"])["ResourceRecordSets"],
+                default=[],
+            )
+            for rec in zone_records:
+                alias_target = None
+                if "AliasTarget" in rec:
+                    alias_target = rec["AliasTarget"].get("DNSName")
+                records.append({
+                    "id": f"{zone['Name']}:{rec['Name']}:{rec['Type']}",
+                    "type": "route53_record",
+                    "region": "global",
+                    "name": rec["Name"],
+                    "record_type": rec["Type"],
+                    "alias_target": alias_target,
+                    "hosted_zone": zone["Name"],
+                })
+
+        return hosted_zones, records
