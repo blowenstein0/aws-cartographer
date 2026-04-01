@@ -56,14 +56,15 @@ CATEGORY_MAP = {
 RELATIONSHIP_COLORS = {
     "routes_to": "#FF6B35",
     "triggers": "#4ECCDC",
-    "references": "#95A5A6",
     "invokes": "#3498DB",
     "origin": "#9B5B96",
     "publishes_to": "#E74C3C",
     "resolves_to": "#2ECC71",
     "in_subnet": "#BDC3C7",
-    "uses_security_group": "#BDC3C7",
+    "member_of_security_group": "#BDC3C7",
     "behind_load_balancer": "#FF6B35",
+    "iam_allowed_access": "#F39C12",
+    "sg_network_path": "#1ABC9C",
 }
 
 

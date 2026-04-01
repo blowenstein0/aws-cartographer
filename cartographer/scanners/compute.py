@@ -65,13 +65,6 @@ class ComputeScanner(BaseScanner):
         paginator = lam.get_paginator("list_functions")
         for page in self._safe_call(lambda: paginator.paginate(), default=[]):
             for fn in page.get("Functions", []):
-                env_vars = fn.get("Environment", {}).get("Variables", {})
-                # Extract ARNs and resource names from env vars for relationship inference
-                env_references = []
-                for v in env_vars.values():
-                    if v.startswith("arn:aws:"):
-                        env_references.append(v)
-
                 # Get event source mappings
                 event_source_arns = []
                 esm_pages = self._safe_call(
@@ -95,7 +88,6 @@ class ComputeScanner(BaseScanner):
                     "role": fn.get("Role"),
                     "layers": [l["Arn"] for l in fn.get("Layers", [])],
                     "vpc_config": fn.get("VpcConfig"),
-                    "env_references": env_references,
                     "event_source_arns": event_source_arns,
                 })
         return functions
