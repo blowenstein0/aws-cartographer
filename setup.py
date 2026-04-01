@@ -13,6 +13,7 @@ setup(
         "click>=8.0.0",
         "rich>=13.0.0",
         "Jinja2>=3.1.0",
+        "PyYAML>=6.0",
     ],
     extras_require={
         "dev": [

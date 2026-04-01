@@ -1,0 +1,106 @@
+# Operational Excellence checks
+---
+- id: no-cloudtrail-ops
+  title: No CloudTrail trails configured
+  severity: critical
+  pillar: operational_excellence
+  resource_type: cloudtrail_trails
+  frameworks: [wa-ops/OPS-8, cis-aws-3.0/3.1]
+  condition:
+    type: zero_resources
+  recommendation: Enable CloudTrail for operational audit logging
+
+- id: cloudtrail-not-logging-ops
+  title: CloudTrail trail is not actively logging
+  severity: critical
+  pillar: operational_excellence
+  resource_type: cloudtrail_trails
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: field_equals
+    field: is_logging
+    value: false
+  recommendation: Enable logging on CloudTrail trails
+
+- id: no-alarms
+  title: No CloudWatch alarms exist
+  severity: warning
+  pillar: operational_excellence
+  resource_type: cloudwatch_alarms
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: zero_resources
+  recommendation: Create CloudWatch alarms for critical services and error rates
+
+- id: no-dashboards
+  title: No CloudWatch dashboards exist
+  severity: info
+  pillar: operational_excellence
+  resource_type: cloudwatch_dashboards
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: zero_resources
+  recommendation: Create dashboards for operational visibility
+
+- id: lambda-default-timeout
+  title: Lambda function uses default timeout (3 seconds)
+  severity: info
+  pillar: operational_excellence
+  resource_type: lambda_functions
+  frameworks: [wa-ops/OPS-6]
+  condition:
+    type: field_equals
+    field: timeout
+    value: 3
+  recommendation: Set an intentional timeout based on expected execution duration
+
+- id: ec2-no-name-tag
+  title: EC2 instance does not have a Name tag
+  severity: info
+  pillar: operational_excellence
+  resource_type: ec2_instances
+  frameworks: [wa-ops/OPS-6]
+  condition:
+    type: field_empty
+    field: name
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Tag all instances with a descriptive Name for easier identification
+
+- id: ecs-empty-cluster
+  title: ECS cluster has no running services
+  severity: info
+  pillar: operational_excellence
+  resource_type: ecs_clusters
+  frameworks: [wa-ops/OPS-6]
+  condition:
+    type: field_equals
+    field: active_services
+    value: 0
+  recommendation: Remove empty clusters or deploy services to reduce operational overhead
+
+- id: cloudfront-no-logging
+  title: CloudFront distribution does not have access logging enabled
+  severity: info
+  pillar: operational_excellence
+  resource_type: cloudfront_distributions
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: field_equals
+    field: logging_enabled
+    value: false
+  recommendation: Enable access logging for CloudFront to track request patterns and errors
+
+- id: rds-no-auto-minor-upgrade
+  title: RDS instance does not have auto minor version upgrade enabled
+  severity: info
+  pillar: operational_excellence
+  resource_type: rds_instances
+  frameworks: [wa-ops/OPS-6]
+  condition:
+    type: field_equals
+    field: auto_minor_version_upgrade
+    value: false
+  recommendation: Enable auto minor version upgrade to stay current with patches

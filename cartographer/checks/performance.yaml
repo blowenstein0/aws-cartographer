@@ -1,0 +1,105 @@
+# Performance Efficiency checks
+---
+- id: ec2-previous-gen
+  title: EC2 instance uses a previous-generation instance type
+  severity: warning
+  pillar: performance
+  resource_type: ec2_instances
+  frameworks: [wa-perf/PERF-1]
+  condition:
+    type: field_regex
+    field: instance_type
+    pattern: "^(t1|t2|m1|m2|m3|m4|c1|c3|c4|r3|r4|i2|d2|g2|p2|x1)\\."
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Migrate to current-generation instance types (t3/m5/m6/m7/c5/c6/c7) for better price-performance
+
+- id: lambda-deprecated-runtime
+  title: Lambda function uses a deprecated or EOL runtime
+  severity: warning
+  pillar: performance
+  resource_type: lambda_functions
+  frameworks: [wa-perf/PERF-3]
+  condition:
+    type: field_in
+    field: runtime
+    values: ["python2.7", "python3.6", "python3.7", "python3.8", "nodejs10.x", "nodejs12.x", "nodejs14.x", "nodejs16.x", "dotnetcore2.1", "dotnetcore3.1", "dotnet6", "ruby2.5", "ruby2.7", "java8", "go1.x"]
+  recommendation: Upgrade to a supported runtime version
+
+- id: lambda-minimum-memory
+  title: Lambda function uses minimum memory (128 MB)
+  severity: warning
+  pillar: performance
+  resource_type: lambda_functions
+  frameworks: [wa-perf/PERF-3]
+  condition:
+    type: field_equals
+    field: memory
+    value: 128
+  recommendation: Increase memory allocation — Lambda CPU scales with memory, often improving both speed and cost
+
+- id: lambda-excessive-memory
+  title: Lambda function has very high memory allocation
+  severity: info
+  pillar: performance
+  resource_type: lambda_functions
+  frameworks: []
+  condition:
+    type: field_greater_than
+    field: memory
+    value: 3008
+  recommendation: Verify memory usage justifies allocation over 3 GB
+
+- id: lambda-not-arm64
+  title: Lambda function is not using Graviton (arm64) architecture
+  severity: info
+  pillar: performance
+  resource_type: lambda_functions
+  frameworks: [wa-perf/PERF-2]
+  condition:
+    type: list_not_contains
+    field: architectures
+    value: "arm64"
+  recommendation: arm64 (Graviton2) offers up to 20% better price-performance for most workloads
+
+- id: ec2-not-graviton
+  title: EC2 instance is not using Graviton processor
+  severity: info
+  pillar: performance
+  resource_type: ec2_instances
+  frameworks: [wa-perf/PERF-2]
+  condition:
+    type: field_not_regex
+    field: instance_type
+    pattern: "\\d+g[a-z]*\\."
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Graviton instances offer better price-performance for most workloads
+
+- id: rds-magnetic-storage-perf
+  title: RDS instance uses magnetic storage (low IOPS)
+  severity: warning
+  pillar: performance
+  resource_type: rds_instances
+  frameworks: [wa-perf/PERF-4]
+  condition:
+    type: field_equals
+    field: storage_type
+    value: "standard"
+  recommendation: Migrate to gp3 or io1 for significantly higher IOPS
+
+- id: rds-no-performance-insights
+  title: RDS instance does not have Performance Insights enabled
+  severity: info
+  pillar: performance
+  resource_type: rds_instances
+  frameworks: [wa-perf/PERF-4]
+  condition:
+    type: field_equals
+    field: performance_insights_enabled
+    value: false
+  recommendation: Enable Performance Insights for query-level performance monitoring

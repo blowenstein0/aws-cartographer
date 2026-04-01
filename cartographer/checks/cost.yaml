@@ -1,0 +1,126 @@
+# Cost Optimization checks
+---
+- id: ec2-stopped
+  title: EC2 instance is stopped (still incurs EBS costs)
+  severity: warning
+  pillar: cost
+  resource_type: ec2_instances
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: state
+    value: "stopped"
+  recommendation: Terminate stopped instances or snapshot and remove EBS volumes to eliminate costs
+
+- id: ec2-previous-gen-cost
+  title: EC2 instance uses previous-gen type (worse price-performance)
+  severity: warning
+  pillar: cost
+  resource_type: ec2_instances
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: field_regex
+    field: instance_type
+    pattern: "^(t1|t2|m1|m2|m3|m4|c1|c3|c4|r3|r4|i2|d2)\\."
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Current-gen instances are cheaper per unit of compute
+
+- id: ec2-large-instance
+  title: EC2 instance is very large (review for right-sizing)
+  severity: info
+  pillar: cost
+  resource_type: ec2_instances
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: field_regex
+    field: instance_type
+    pattern: "\\.(4xlarge|8xlarge|9xlarge|10xlarge|12xlarge|16xlarge|18xlarge|24xlarge|metal)$"
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Review utilization to determine if the instance can be downsized
+
+- id: idle-load-balancer
+  title: Load balancer has no target groups
+  severity: warning
+  pillar: cost
+  resource_type: load_balancers
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_empty_list
+    field: target_group_arns
+  recommendation: Remove unused load balancers to eliminate hourly charges
+
+- id: excessive-nat-gateways
+  title: Multiple NAT gateways detected (review for cost)
+  severity: info
+  pillar: cost
+  resource_type: nat_gateways
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: cross_ref
+    check: nat_gateway_count_high
+  recommendation: Each NAT gateway costs ~$32/month plus data processing — review if all are needed
+
+- id: unused-security-groups
+  title: Security group not attached to any resource
+  severity: info
+  pillar: cost
+  resource_type: security_groups
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: cross_ref
+    check: sg_not_attached
+  recommendation: Remove unused security groups to reduce clutter and management overhead
+
+- id: lambda-over-provisioned
+  title: Lambda function memory may be over-provisioned
+  severity: info
+  pillar: cost
+  resource_type: lambda_functions
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: field_greater_than
+    field: memory
+    value: 1024
+  recommendation: Use Lambda Power Tuning to find optimal memory configuration
+
+- id: dynamodb-provisioned-mode
+  title: DynamoDB table uses provisioned capacity mode
+  severity: info
+  pillar: cost
+  resource_type: dynamodb_tables
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: field_equals
+    field: billing_mode
+    value: "PROVISIONED"
+  recommendation: If traffic is unpredictable, on-demand mode may be more cost-effective
+
+- id: s3-no-lifecycle
+  title: S3 bucket has no lifecycle rules configured
+  severity: info
+  pillar: cost
+  resource_type: s3_buckets
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: lifecycle_rules_count
+    value: 0
+  recommendation: Add lifecycle rules to transition old objects to cheaper storage classes
+
+- id: cloudfront-disabled
+  title: CloudFront distribution is disabled
+  severity: info
+  pillar: cost
+  resource_type: cloudfront_distributions
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: enabled
+    value: false
+  recommendation: Remove disabled distributions if no longer needed

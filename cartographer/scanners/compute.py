@@ -75,6 +75,10 @@ class ComputeScanner(BaseScanner):
                     for esm in esm_page.get("EventSourceMappings", []):
                         event_source_arns.append(esm.get("EventSourceArn", ""))
 
+                dlq_arn = fn.get("DeadLetterConfig", {}).get("TargetArn", "")
+                architectures = fn.get("Architectures", ["x86_64"])
+                reserved = fn.get("ReservedConcurrentExecutions")
+
                 functions.append({
                     "arn": fn["FunctionArn"],
                     "id": fn["FunctionName"],
@@ -89,6 +93,9 @@ class ComputeScanner(BaseScanner):
                     "layers": [l["Arn"] for l in fn.get("Layers", [])],
                     "vpc_config": fn.get("VpcConfig"),
                     "event_source_arns": event_source_arns,
+                    "dlq_arn": dlq_arn,
+                    "architectures": architectures,
+                    "reserved_concurrency": reserved,
                 })
         return functions
 

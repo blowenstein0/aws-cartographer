@@ -1,0 +1,68 @@
+# Sustainability checks
+---
+- id: ec2-not-graviton-sus
+  title: EC2 instance is not using energy-efficient Graviton processor
+  severity: info
+  pillar: sustainability
+  resource_type: ec2_instances
+  frameworks: [wa-sus/SUS-1]
+  condition:
+    type: field_not_regex
+    field: instance_type
+    pattern: "\\d+g[a-z]*\\."
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Graviton instances are more energy-efficient per unit of compute
+
+- id: ec2-previous-gen-sus
+  title: EC2 instance uses older, less efficient generation
+  severity: info
+  pillar: sustainability
+  resource_type: ec2_instances
+  frameworks: [wa-sus/SUS-1]
+  condition:
+    type: field_regex
+    field: instance_type
+    pattern: "^(t1|t2|m1|m2|m3|m4|c1|c3|c4|r3|r4|i2|d2)\\."
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Newer instance generations are more energy-efficient
+
+- id: ec2-stopped-waste
+  title: Stopped EC2 instance consuming storage resources
+  severity: info
+  pillar: sustainability
+  resource_type: ec2_instances
+  frameworks: [wa-sus/SUS-4]
+  condition:
+    type: field_equals
+    field: state
+    value: "stopped"
+  recommendation: Terminate stopped instances to release storage resources
+
+- id: lambda-not-arm64-sus
+  title: Lambda function not using energy-efficient arm64 architecture
+  severity: info
+  pillar: sustainability
+  resource_type: lambda_functions
+  frameworks: [wa-sus/SUS-1]
+  condition:
+    type: list_not_contains
+    field: architectures
+    value: "arm64"
+  recommendation: arm64 functions use less energy per invocation
+
+- id: multi-region-sprawl
+  title: Resources deployed across many regions
+  severity: info
+  pillar: sustainability
+  resource_type: ec2_instances
+  frameworks: [wa-sus/SUS-4]
+  condition:
+    type: cross_ref
+    check: region_count_high
+  recommendation: Consolidating to fewer regions reduces cross-region data transfer and energy use
