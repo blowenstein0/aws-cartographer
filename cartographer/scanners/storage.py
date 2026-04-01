@@ -44,17 +44,62 @@ class StorageScanner(BaseScanner):
         buckets = []
         raw = self._safe_call(lambda: s3.list_buckets()["Buckets"], default=[])
         for b in raw:
+            bucket_name = b["Name"]
             region = self._safe_call(
-                lambda: s3.get_bucket_location(Bucket=b["Name"]).get("LocationConstraint") or "us-east-1",
+                lambda: s3.get_bucket_location(Bucket=bucket_name).get("LocationConstraint") or "us-east-1",
                 default="unknown",
             )
+
+            versioning = self._safe_call(
+                lambda: s3.get_bucket_versioning(Bucket=bucket_name).get("Status", "Disabled"),
+                default="Unknown",
+            )
+
+            encryption = "None"
+            enc_config = self._safe_call(
+                lambda: s3.get_bucket_encryption(Bucket=bucket_name),
+                default=None,
+            )
+            if enc_config:
+                rules = enc_config.get("ServerSideEncryptionConfiguration", {}).get("Rules", [])
+                if rules:
+                    encryption = rules[0].get("ApplyServerSideEncryptionByDefault", {}).get("SSEAlgorithm", "None")
+
+            public_access = self._safe_call(
+                lambda: s3.get_public_access_block(Bucket=bucket_name)["PublicAccessBlockConfiguration"],
+                default=None,
+            )
+            public_access_blocked = False
+            if public_access:
+                public_access_blocked = all([
+                    public_access.get("BlockPublicAcls", False),
+                    public_access.get("IgnorePublicAcls", False),
+                    public_access.get("BlockPublicPolicy", False),
+                    public_access.get("RestrictPublicBuckets", False),
+                ])
+
+            logging_enabled = bool(self._safe_call(
+                lambda: s3.get_bucket_logging(Bucket=bucket_name).get("LoggingEnabled"),
+                default=None,
+            ))
+
+            lifecycle_rules = self._safe_call(
+                lambda: s3.get_bucket_lifecycle_configuration(Bucket=bucket_name).get("Rules", []),
+                default=[],
+            )
+
             buckets.append({
-                "id": b["Name"],
-                "arn": f"arn:aws:s3:::{b['Name']}",
+                "id": bucket_name,
+                "arn": f"arn:aws:s3:::{bucket_name}",
                 "type": "s3_bucket",
                 "region": region,
-                "name": b["Name"],
+                "name": bucket_name,
                 "created": b.get("CreationDate"),
+                "versioning": versioning,
+                "encryption": encryption,
+                "public_access_blocked": public_access_blocked,
+                "logging_enabled": logging_enabled,
+                "lifecycle_rules_count": len(lifecycle_rules),
             })
         return buckets
 
@@ -69,6 +114,14 @@ class StorageScanner(BaseScanner):
                     default={},
                 )
                 if info:
+                    pitr = self._safe_call(
+                        lambda: ddb.describe_continuous_backups(TableName=table_name)
+                        .get("ContinuousBackupsDescription", {})
+                        .get("PointInTimeRecoveryDescription", {})
+                        .get("PointInTimeRecoveryStatus"),
+                        default="DISABLED",
+                    )
+                    sse = info.get("SSEDescription", {})
                     tables.append({
                         "arn": info.get("TableArn"),
                         "id": table_name,
@@ -81,6 +134,8 @@ class StorageScanner(BaseScanner):
                         "billing_mode": info.get("BillingModeSummary", {}).get("BillingMode", "PROVISIONED"),
                         "gsi_count": len(info.get("GlobalSecondaryIndexes", [])),
                         "stream_enabled": bool(info.get("StreamSpecification", {}).get("StreamEnabled")),
+                        "pitr_enabled": pitr == "ENABLED",
+                        "encryption_type": sse.get("SSEType", "DEFAULT"),
                     })
         return tables
 
@@ -103,6 +158,12 @@ class StorageScanner(BaseScanner):
                     "multi_az": db.get("MultiAZ"),
                     "storage_type": db.get("StorageType"),
                     "allocated_storage": db.get("AllocatedStorage"),
+                    "encrypted": db.get("StorageEncrypted", False),
+                    "auto_minor_version_upgrade": db.get("AutoMinorVersionUpgrade", False),
+                    "backup_retention_period": db.get("BackupRetentionPeriod", 0),
+                    "performance_insights_enabled": db.get("PerformanceInsightsEnabled", False),
+                    "publicly_accessible": db.get("PubliclyAccessible", False),
+                    "deletion_protection": db.get("DeletionProtection", False),
                     "vpc_id": db.get("DBSubnetGroup", {}).get("VpcId"),
                     "security_groups": [sg["VpcSecurityGroupId"] for sg in db.get("VpcSecurityGroups", [])],
                 })

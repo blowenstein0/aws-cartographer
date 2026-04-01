@@ -1,0 +1,128 @@
+# Reliability checks
+---
+- id: rds-no-multi-az
+  title: RDS instance is not Multi-AZ
+  severity: warning
+  pillar: reliability
+  resource_type: rds_instances
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: multi_az
+    value: false
+  recommendation: Enable Multi-AZ deployment for automatic failover
+
+- id: rds-low-backup-retention
+  title: RDS backup retention period is less than 7 days
+  severity: warning
+  pillar: reliability
+  resource_type: rds_instances
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_less_than
+    field: backup_retention_period
+    value: 7
+  recommendation: Set backup retention to at least 7 days
+
+- id: rds-no-deletion-protection
+  title: RDS instance does not have deletion protection enabled
+  severity: warning
+  pillar: reliability
+  resource_type: rds_instances
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: deletion_protection
+    value: false
+  recommendation: Enable deletion protection to prevent accidental deletion
+
+- id: dynamodb-no-pitr
+  title: DynamoDB table does not have point-in-time recovery enabled
+  severity: warning
+  pillar: reliability
+  resource_type: dynamodb_tables
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: pitr_enabled
+    value: false
+  recommendation: Enable point-in-time recovery for continuous backups
+
+- id: s3-no-versioning
+  title: S3 bucket does not have versioning enabled
+  severity: warning
+  pillar: reliability
+  resource_type: s3_buckets
+  frameworks: [wa-rel/REL-9, cis-aws-3.0/2.1.3]
+  condition:
+    type: field_not_equals
+    field: versioning
+    value: "Enabled"
+  recommendation: Enable versioning to protect against accidental deletions
+
+- id: no-cloudwatch-alarms
+  title: No CloudWatch alarms configured
+  severity: warning
+  pillar: reliability
+  resource_type: cloudwatch_alarms
+  frameworks: [wa-rel/REL-6]
+  condition:
+    type: zero_resources
+  recommendation: Create CloudWatch alarms for critical metrics
+
+- id: single-nat-gateway
+  title: Only one NAT gateway across multiple AZs
+  severity: warning
+  pillar: reliability
+  resource_type: nat_gateways
+  frameworks: [wa-rel/REL-2]
+  condition:
+    type: cross_ref
+    check: single_nat_multi_az
+  recommendation: Deploy a NAT gateway in each AZ for high availability
+
+- id: single-az-ec2
+  title: All EC2 instances deployed in a single availability zone
+  severity: warning
+  pillar: reliability
+  resource_type: ec2_instances
+  frameworks: [wa-rel/REL-2]
+  condition:
+    type: cross_ref
+    check: single_az_deployment
+  recommendation: Distribute instances across multiple availability zones
+
+- id: rds-magnetic-storage
+  title: RDS instance uses magnetic (standard) storage
+  severity: warning
+  pillar: reliability
+  resource_type: rds_instances
+  frameworks: [wa-rel/REL-8]
+  condition:
+    type: field_equals
+    field: storage_type
+    value: "standard"
+  recommendation: Migrate to gp3 or io1/io2 storage for better performance and reliability
+
+- id: lambda-max-timeout
+  title: Lambda function timeout is at maximum (900s)
+  severity: info
+  pillar: reliability
+  resource_type: lambda_functions
+  frameworks: []
+  condition:
+    type: field_equals
+    field: timeout
+    value: 900
+  recommendation: Review if long timeout is necessary or if the function needs circuit-breaker logic
+
+- id: vpc-single-az-subnets
+  title: VPC has subnets in only one availability zone
+  severity: warning
+  pillar: reliability
+  resource_type: vpcs
+  frameworks: [wa-rel/REL-2]
+  condition:
+    type: cross_ref
+    check: vpc_single_az
+  recommendation: Create subnets in at least 2 availability zones for high availability

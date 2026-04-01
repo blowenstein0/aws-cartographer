@@ -1,0 +1,283 @@
+# Security checks
+---
+- id: sg-open-ssh
+  title: Security group allows SSH from anywhere
+  severity: critical
+  pillar: security
+  resource_type: security_groups
+  frameworks: [cis-aws-3.0/5.2, pci-dss/1.3.1]
+  condition:
+    type: rule_match
+    field: inbound_rules
+    match:
+      from_port: 22
+      to_port: 22
+      cidr_contains: "0.0.0.0/0"
+  recommendation: Restrict SSH access to specific IP ranges or use SSM Session Manager
+
+- id: sg-open-rdp
+  title: Security group allows RDP from anywhere
+  severity: critical
+  pillar: security
+  resource_type: security_groups
+  frameworks: [cis-aws-3.0/5.3]
+  condition:
+    type: rule_match
+    field: inbound_rules
+    match:
+      from_port: 3389
+      to_port: 3389
+      cidr_contains: "0.0.0.0/0"
+  recommendation: Restrict RDP access to specific IP ranges or use SSM Session Manager
+
+- id: sg-open-all-ports
+  title: Security group allows all traffic from anywhere
+  severity: critical
+  pillar: security
+  resource_type: security_groups
+  frameworks: [cis-aws-3.0/5.1, pci-dss/1.2.1]
+  condition:
+    type: rule_match
+    field: inbound_rules
+    match:
+      protocol: "-1"
+      cidr_contains: "0.0.0.0/0"
+  recommendation: Restrict inbound rules to only required ports and source IPs
+
+- id: sg-open-non-http
+  title: Security group allows non-HTTP/HTTPS traffic from anywhere
+  severity: warning
+  pillar: security
+  resource_type: security_groups
+  frameworks: [cis-aws-3.0/5.1]
+  condition:
+    type: rule_match_exclude_ports
+    field: inbound_rules
+    match:
+      cidr_contains: "0.0.0.0/0"
+      exclude_ports: [80, 443]
+  recommendation: Only expose HTTP (80) and HTTPS (443) to the internet
+
+- id: ec2-public-ip
+  title: EC2 instance has a public IP address
+  severity: warning
+  pillar: security
+  resource_type: ec2_instances
+  frameworks: [cis-aws-3.0/5.6]
+  condition:
+    type: field_present
+    field: public_ip
+  recommendation: Use private subnets with NAT gateways or load balancers instead of public IPs
+
+- id: ec2-no-iam-role
+  title: EC2 instance has no IAM instance profile
+  severity: critical
+  pillar: security
+  resource_type: ec2_instances
+  frameworks: [cis-aws-3.0/4.11]
+  condition:
+    type: field_absent
+    field: iam_role
+    filter:
+      field: state
+      op: equals
+      value: running
+  recommendation: Attach an IAM instance profile instead of using long-lived credentials
+
+- id: iam-admin-access
+  title: IAM role has full administrator access
+  severity: critical
+  pillar: security
+  resource_type: iam_roles
+  frameworks: [cis-aws-3.0/1.16, soc2/CC6.1]
+  condition:
+    type: iam_full_admin
+  recommendation: Apply least-privilege policies scoped to specific services and resources
+
+- id: iam-wildcard-actions
+  title: IAM role allows wildcard actions
+  severity: warning
+  pillar: security
+  resource_type: iam_roles
+  frameworks: [cis-aws-3.0/1.16]
+  condition:
+    type: list_contains
+    field: allowed_actions
+    value: "*"
+  recommendation: Replace wildcard actions with specific service actions
+
+- id: iam-wildcard-resources
+  title: IAM role allows access to all resources
+  severity: warning
+  pillar: security
+  resource_type: iam_roles
+  frameworks: [cis-aws-3.0/1.16]
+  condition:
+    type: list_contains
+    field: allowed_resources
+    value: "*"
+  recommendation: Scope resource ARNs to specific resources instead of using wildcards
+
+- id: iam-broad-trust
+  title: IAM role trust policy allows any principal
+  severity: critical
+  pillar: security
+  resource_type: iam_roles
+  frameworks: [cis-aws-3.0/1.16, soc2/CC6.1]
+  condition:
+    type: list_contains
+    field: trust_policy_principals
+    value: "*"
+  recommendation: Restrict trust policy to specific accounts, services, or roles
+
+- id: s3-no-public-access-block
+  title: S3 bucket does not block public access
+  severity: critical
+  pillar: security
+  resource_type: s3_buckets
+  frameworks: [cis-aws-3.0/2.1.5, pci-dss/1.3.6]
+  condition:
+    type: field_equals
+    field: public_access_blocked
+    value: false
+  recommendation: Enable S3 Block Public Access on all buckets
+
+- id: s3-no-encryption
+  title: S3 bucket has no default encryption
+  severity: warning
+  pillar: security
+  resource_type: s3_buckets
+  frameworks: [cis-aws-3.0/2.1.1, pci-dss/3.4, hipaa/164.312(a)(2)(iv)]
+  condition:
+    type: field_equals
+    field: encryption
+    value: "None"
+  recommendation: Enable default encryption with SSE-S3 or SSE-KMS
+
+- id: rds-not-encrypted
+  title: RDS instance storage is not encrypted
+  severity: critical
+  pillar: security
+  resource_type: rds_instances
+  frameworks: [cis-aws-3.0/2.3.1, pci-dss/3.4, hipaa/164.312(a)(2)(iv)]
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Enable encryption at rest for RDS instances
+
+- id: rds-publicly-accessible
+  title: RDS instance is publicly accessible
+  severity: critical
+  pillar: security
+  resource_type: rds_instances
+  frameworks: [cis-aws-3.0/2.3.2, pci-dss/1.3.1]
+  condition:
+    type: field_equals
+    field: publicly_accessible
+    value: true
+  recommendation: Disable public accessibility and access RDS through private subnets
+
+- id: secrets-no-rotation
+  title: Secrets Manager secret does not have rotation enabled
+  severity: warning
+  pillar: security
+  resource_type: secrets
+  frameworks: [cis-aws-3.0/3.3, pci-dss/8.2.4]
+  condition:
+    type: field_equals
+    field: rotation_enabled
+    value: false
+  recommendation: Enable automatic rotation for secrets
+
+- id: cloudtrail-disabled
+  title: No active CloudTrail trails found
+  severity: critical
+  pillar: security
+  resource_type: cloudtrail_trails
+  frameworks: [cis-aws-3.0/3.1, pci-dss/10.1, hipaa/164.312(b)]
+  condition:
+    type: zero_resources
+  recommendation: Enable CloudTrail logging in all regions
+
+- id: cloudtrail-not-logging
+  title: CloudTrail trail is not actively logging
+  severity: critical
+  pillar: security
+  resource_type: cloudtrail_trails
+  frameworks: [cis-aws-3.0/3.1]
+  condition:
+    type: field_equals
+    field: is_logging
+    value: false
+  recommendation: Enable logging on CloudTrail trails
+
+- id: cloudtrail-not-multiregion
+  title: CloudTrail trail is not multi-region
+  severity: warning
+  pillar: security
+  resource_type: cloudtrail_trails
+  frameworks: [cis-aws-3.0/3.1]
+  condition:
+    type: field_equals
+    field: is_multi_region
+    value: false
+  recommendation: Enable multi-region logging for comprehensive audit coverage
+
+- id: vpc-no-flow-logs
+  title: VPC does not have flow logs enabled
+  severity: warning
+  pillar: security
+  resource_type: vpcs
+  frameworks: [cis-aws-3.0/3.9, pci-dss/10.1]
+  condition:
+    type: field_equals
+    field: flow_logs_enabled
+    value: false
+  recommendation: Enable VPC Flow Logs for network traffic monitoring
+
+- id: cloudfront-no-waf
+  title: CloudFront distribution has no WAF web ACL
+  severity: warning
+  pillar: security
+  resource_type: cloudfront_distributions
+  frameworks: [pci-dss/6.6]
+  condition:
+    type: field_empty
+    field: waf_web_acl_id
+  recommendation: Associate a WAF web ACL with CloudFront distributions
+
+- id: cloudfront-weak-tls
+  title: CloudFront distribution allows TLS versions below 1.2
+  severity: warning
+  pillar: security
+  resource_type: cloudfront_distributions
+  frameworks: [pci-dss/4.1, cis-aws-3.0/2.1.2]
+  condition:
+    type: field_not_in
+    field: minimum_tls_version
+    values: ["TLSv1.2_2018", "TLSv1.2_2019", "TLSv1.2_2021"]
+  recommendation: Set minimum TLS version to TLSv1.2
+
+- id: s3-no-logging
+  title: S3 bucket does not have access logging enabled
+  severity: info
+  pillar: security
+  resource_type: s3_buckets
+  frameworks: [cis-aws-3.0/3.6]
+  condition:
+    type: field_equals
+    field: logging_enabled
+    value: false
+  recommendation: Enable server access logging for audit trails
+
+- id: lambda-no-dlq
+  title: Lambda function has no dead-letter queue configured
+  severity: info
+  pillar: security
+  resource_type: lambda_functions
+  frameworks: []
+  condition:
+    type: field_empty
+    field: dlq_arn
+  recommendation: Configure a DLQ (SQS or SNS) to capture failed invocations

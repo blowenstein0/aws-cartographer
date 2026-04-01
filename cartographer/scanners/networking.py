@@ -53,19 +53,33 @@ class NetworkingScanner(BaseScanner):
         ec2 = self.session.client("ec2", region_name=self.region)
         vpcs = []
         raw = self._safe_call(lambda: ec2.describe_vpcs()["Vpcs"], default=[])
+
+        # Batch-fetch flow logs for all VPCs in this region
+        flow_logs_by_vpc = {}
+        all_flow_logs = self._safe_call(
+            lambda: ec2.describe_flow_logs(
+                Filters=[{"Name": "resource-type", "Values": ["VPC"]}]
+            )["FlowLogs"],
+            default=[],
+        )
+        for fl in all_flow_logs:
+            flow_logs_by_vpc.setdefault(fl["ResourceId"], []).append(fl)
+
         for vpc in raw:
             name = ""
             for tag in vpc.get("Tags", []):
                 if tag["Key"] == "Name":
                     name = tag["Value"]
+            vpc_id = vpc["VpcId"]
             vpcs.append({
-                "id": vpc["VpcId"],
+                "id": vpc_id,
                 "type": "vpc",
                 "region": self.region,
-                "name": name or vpc["VpcId"],
+                "name": name or vpc_id,
                 "cidr": vpc.get("CidrBlock"),
                 "is_default": vpc.get("IsDefault", False),
                 "state": vpc.get("State"),
+                "flow_logs_enabled": len(flow_logs_by_vpc.get(vpc_id, [])) > 0,
                 "tags": {t["Key"]: t["Value"] for t in vpc.get("Tags", [])},
             })
         return vpcs
@@ -225,6 +239,11 @@ class NetworkingScanner(BaseScanner):
                 for origin in dist.get("Origins", {}).get("Items", []):
                     origins.append(origin.get("DomainName", ""))
 
+                viewer_cert = dist.get("ViewerCertificate", {})
+                min_tls = viewer_cert.get("MinimumProtocolVersion", "")
+                web_acl_id = dist.get("WebACLId", "")
+                logging = dist.get("Logging", {})
+
                 distributions.append({
                     "id": dist["Id"],
                     "arn": dist["ARN"],
@@ -236,6 +255,9 @@ class NetworkingScanner(BaseScanner):
                     "enabled": dist.get("Enabled"),
                     "origins": origins,
                     "aliases": dist.get("Aliases", {}).get("Items", []),
+                    "minimum_tls_version": min_tls,
+                    "waf_web_acl_id": web_acl_id,
+                    "logging_enabled": logging.get("Enabled", False),
                 })
         return distributions
 
