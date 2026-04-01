@@ -46,20 +46,73 @@ class SecurityScanner(BaseScanner):
                 # Skip AWS service-linked roles for cleaner output
                 if role.get("Path", "").startswith("/aws-service-role/"):
                     continue
+
+                role_name = role["RoleName"]
+
                 attached = self._safe_call(
-                    lambda: iam.list_attached_role_policies(RoleName=role["RoleName"])["AttachedPolicies"],
+                    lambda: iam.list_attached_role_policies(RoleName=role_name)["AttachedPolicies"],
                     default=[],
                 )
+
+                # Collect all policy statements for this role
+                policy_statements = []
+
+                # Inline policies
+                inline_names = self._safe_call(
+                    lambda: iam.list_role_policies(RoleName=role_name)["PolicyNames"],
+                    default=[],
+                )
+                for policy_name in inline_names:
+                    doc = self._safe_call(
+                        lambda: iam.get_role_policy(RoleName=role_name, PolicyName=policy_name)["PolicyDocument"],
+                        default={},
+                    )
+                    policy_statements.extend(doc.get("Statement", []))
+
+                # Managed policies - fetch the actual policy document
+                for policy in attached:
+                    policy_arn = policy["PolicyArn"]
+                    policy_meta = self._safe_call(
+                        lambda: iam.get_policy(PolicyArn=policy_arn)["Policy"],
+                        default={},
+                    )
+                    if policy_meta:
+                        version_id = policy_meta.get("DefaultVersionId", "v1")
+                        version = self._safe_call(
+                            lambda: iam.get_policy_version(PolicyArn=policy_arn, VersionId=version_id)["PolicyVersion"],
+                            default={},
+                        )
+                        doc = version.get("Document", {})
+                        policy_statements.extend(doc.get("Statement", []))
+
+                # Extract allowed actions and resource ARNs
+                allowed_actions = []
+                allowed_resources = []
+                for stmt in policy_statements:
+                    if stmt.get("Effect") != "Allow":
+                        continue
+                    actions = stmt.get("Action", [])
+                    if isinstance(actions, str):
+                        actions = [actions]
+                    allowed_actions.extend(actions)
+
+                    resources = stmt.get("Resource", [])
+                    if isinstance(resources, str):
+                        resources = [resources]
+                    allowed_resources.extend(resources)
+
                 roles.append({
                     "arn": role["Arn"],
-                    "id": role["RoleName"],
+                    "id": role_name,
                     "type": "iam_role",
                     "region": "global",
-                    "name": role["RoleName"],
+                    "name": role_name,
                     "path": role.get("Path"),
                     "max_session_duration": role.get("MaxSessionDuration"),
                     "attached_policies": [p["PolicyName"] for p in attached],
                     "trust_policy_principals": self._extract_principals(role.get("AssumeRolePolicyDocument", {})),
+                    "allowed_actions": allowed_actions,
+                    "allowed_resources": allowed_resources,
                 })
         return roles
 
@@ -168,6 +221,28 @@ class SecurityScanner(BaseScanner):
         sgs = []
         raw = self._safe_call(lambda: ec2.describe_security_groups()["SecurityGroups"], default=[])
         for sg in raw:
+            inbound_rules = []
+            for perm in sg.get("IpPermissions", []):
+                rule = {
+                    "protocol": perm.get("IpProtocol"),
+                    "from_port": perm.get("FromPort"),
+                    "to_port": perm.get("ToPort"),
+                    "source_sg_ids": [p["GroupId"] for p in perm.get("UserIdGroupPairs", [])],
+                    "cidr_blocks": [r["CidrIp"] for r in perm.get("IpRanges", [])],
+                }
+                inbound_rules.append(rule)
+
+            outbound_rules = []
+            for perm in sg.get("IpPermissionsEgress", []):
+                rule = {
+                    "protocol": perm.get("IpProtocol"),
+                    "from_port": perm.get("FromPort"),
+                    "to_port": perm.get("ToPort"),
+                    "dest_sg_ids": [p["GroupId"] for p in perm.get("UserIdGroupPairs", [])],
+                    "cidr_blocks": [r["CidrIp"] for r in perm.get("IpRanges", [])],
+                }
+                outbound_rules.append(rule)
+
             sgs.append({
                 "id": sg["GroupId"],
                 "type": "security_group",
@@ -175,7 +250,7 @@ class SecurityScanner(BaseScanner):
                 "name": sg.get("GroupName"),
                 "description": sg.get("Description"),
                 "vpc_id": sg.get("VpcId"),
-                "inbound_rules": len(sg.get("IpPermissions", [])),
-                "outbound_rules": len(sg.get("IpPermissionsEgress", [])),
+                "inbound_rules": inbound_rules,
+                "outbound_rules": outbound_rules,
             })
         return sgs

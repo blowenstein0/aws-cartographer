@@ -59,22 +59,22 @@ class TestScanner:
         call_kwargs = mock_sts.assume_role.call_args[1]
         assert call_kwargs["ExternalId"] == "my-external-id"
 
-    def test_infer_relationships_ec2_sg(self):
+    def test_resolve_relationships_ec2_sg(self):
         s = Scanner(role_arn="arn:aws:iam::123456789012:role/Test")
         services = {
             "ec2_instances": [
                 {"id": "i-123", "security_groups": ["sg-abc", "sg-def"], "subnet_id": "subnet-1"},
             ],
             "security_groups": [
-                {"id": "sg-abc"},
-                {"id": "sg-def"},
+                {"id": "sg-abc", "inbound_rules": [], "outbound_rules": []},
+                {"id": "sg-def", "inbound_rules": [], "outbound_rules": []},
             ],
         }
-        rels = s._infer_relationships(services)
-        sg_rels = [r for r in rels if r["type"] == "uses_security_group"]
+        rels = s._resolve_relationships(services)
+        sg_rels = [r for r in rels if r["type"] == "member_of_security_group"]
         assert len(sg_rels) == 2
 
-    def test_infer_relationships_sns_sqs(self):
+    def test_resolve_relationships_sns_sqs(self):
         s = Scanner(role_arn="arn:aws:iam::123456789012:role/Test")
         services = {
             "sns_subscriptions": [
@@ -85,10 +85,79 @@ class TestScanner:
                 },
             ],
         }
-        rels = s._infer_relationships(services)
+        rels = s._resolve_relationships(services)
         pub_rels = [r for r in rels if r["type"] == "publishes_to"]
         assert len(pub_rels) == 1
         assert pub_rels[0]["source"] == "arn:aws:sns:us-east-1:123:my-topic"
+
+    def test_resolve_relationships_iam_access(self):
+        s = Scanner(role_arn="arn:aws:iam::123456789012:role/Test")
+        services = {
+            "lambda_functions": [
+                {
+                    "arn": "arn:aws:lambda:us-east-1:123:function:my-fn",
+                    "id": "my-fn",
+                    "role": "arn:aws:iam::123:role/my-lambda-role",
+                },
+            ],
+            "iam_roles": [
+                {
+                    "arn": "arn:aws:iam::123:role/my-lambda-role",
+                    "id": "my-lambda-role",
+                    "allowed_resources": [
+                        "arn:aws:dynamodb:us-east-1:123:table/my-table",
+                        "arn:aws:s3:::my-bucket/*",
+                    ],
+                },
+            ],
+            "dynamodb_tables": [
+                {"arn": "arn:aws:dynamodb:us-east-1:123:table/my-table", "id": "my-table"},
+            ],
+            "s3_buckets": [
+                {"arn": "arn:aws:s3:::my-bucket", "id": "my-bucket"},
+            ],
+        }
+        rels = s._resolve_relationships(services)
+        iam_rels = [r for r in rels if r["type"] == "iam_allowed_access"]
+        assert len(iam_rels) == 2
+        targets = {r["target"] for r in iam_rels}
+        assert "arn:aws:dynamodb:us-east-1:123:table/my-table" in targets
+        assert "arn:aws:s3:::my-bucket" in targets
+
+    def test_resolve_relationships_sg_network_path(self):
+        s = Scanner(role_arn="arn:aws:iam::123456789012:role/Test")
+        services = {
+            "ec2_instances": [
+                {"id": "i-web", "security_groups": ["sg-web"]},
+                {"id": "i-db", "security_groups": ["sg-db"]},
+            ],
+            "security_groups": [
+                {
+                    "id": "sg-web",
+                    "inbound_rules": [],
+                    "outbound_rules": [],
+                },
+                {
+                    "id": "sg-db",
+                    "inbound_rules": [
+                        {
+                            "protocol": "tcp",
+                            "from_port": 5432,
+                            "to_port": 5432,
+                            "source_sg_ids": ["sg-web"],
+                            "cidr_blocks": [],
+                        },
+                    ],
+                    "outbound_rules": [],
+                },
+            ],
+        }
+        rels = s._resolve_relationships(services)
+        net_rels = [r for r in rels if r["type"] == "sg_network_path"]
+        assert len(net_rels) == 1
+        assert net_rels[0]["source"] == "i-web"
+        assert net_rels[0]["target"] == "i-db"
+        assert net_rels[0]["port"] == "5432"
 
 
 class TestDiffCommand:

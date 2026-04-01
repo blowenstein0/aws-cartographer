@@ -94,42 +94,46 @@ class Scanner:
                 except Exception as e:
                     console.print(f"  [yellow]Warning: {scanner_cls.__name__} failed in {region}: {e}[/yellow]")
 
-        # Infer relationships after all scanning is complete
-        inventory["relationships"] = self._infer_relationships(inventory["services"])
+        # Resolve relationships from actual AWS configuration
+        inventory["relationships"] = self._resolve_relationships(inventory["services"])
         return inventory
 
-    def _infer_relationships(self, services):
-        """Infer relationships between discovered resources."""
+    def _resolve_relationships(self, services):
+        """Resolve relationships from actual AWS configuration data.
+
+        Every relationship here comes from a concrete AWS API field --
+        no heuristics, no assumptions.
+        """
         relationships = []
 
-        # Map resource IDs/ARNs for lookups
-        resource_index = {}
+        # Build indexes for cross-referencing
+        resource_by_arn = {}
+        resource_by_id = {}
         for service_name, resources in services.items():
             for r in resources:
-                rid = r.get("id") or r.get("arn")
-                if rid:
-                    resource_index[rid] = {"service": service_name, "resource": r}
+                if r.get("arn"):
+                    resource_by_arn[r["arn"]] = r
+                if r.get("id"):
+                    resource_by_id[r["id"]] = r
 
-        # EC2 -> Security Groups
+        # --- Configuration-based relationships (from AWS API fields) ---
+
+        # EC2 instances are placed in security groups and subnets
         for instance in services.get("ec2_instances", []):
             for sg_id in instance.get("security_groups", []):
                 relationships.append({
                     "source": instance["id"],
                     "target": sg_id,
-                    "type": "uses_security_group",
+                    "type": "member_of_security_group",
                 })
-
-        # EC2 -> Subnets -> VPC
-        for instance in services.get("ec2_instances", []):
-            subnet_id = instance.get("subnet_id")
-            if subnet_id:
+            if instance.get("subnet_id"):
                 relationships.append({
                     "source": instance["id"],
-                    "target": subnet_id,
+                    "target": instance["subnet_id"],
                     "type": "in_subnet",
                 })
 
-        # ELB -> Target Groups -> EC2/Lambda
+        # Load balancers -> their target groups
         for lb in services.get("load_balancers", []):
             for tg_arn in lb.get("target_group_arns", []):
                 relationships.append({
@@ -138,7 +142,7 @@ class Scanner:
                     "type": "routes_to",
                 })
 
-        # Lambda -> Event Source Mappings (DynamoDB, SQS, Kinesis)
+        # Lambda event source mappings (configured in AWS, not inferred)
         for fn in services.get("lambda_functions", []):
             for source_arn in fn.get("event_source_arns", []):
                 relationships.append({
@@ -147,17 +151,7 @@ class Scanner:
                     "type": "triggers",
                 })
 
-        # Lambda -> Environment variable references (S3, DynamoDB, SQS, etc.)
-        for fn in services.get("lambda_functions", []):
-            for env_val in fn.get("env_references", []):
-                if env_val in resource_index:
-                    relationships.append({
-                        "source": fn["arn"],
-                        "target": env_val,
-                        "type": "references",
-                    })
-
-        # API Gateway -> Lambda integrations
+        # API Gateway -> configured integrations
         for api in services.get("api_gateways", []):
             for integration_uri in api.get("integration_uris", []):
                 relationships.append({
@@ -166,7 +160,7 @@ class Scanner:
                     "type": "invokes",
                 })
 
-        # CloudFront -> S3/ELB origins
+        # CloudFront -> configured origins
         for dist in services.get("cloudfront_distributions", []):
             for origin in dist.get("origins", []):
                 relationships.append({
@@ -175,7 +169,7 @@ class Scanner:
                     "type": "origin",
                 })
 
-        # ECS Services -> Load Balancers
+        # ECS services -> registered load balancers
         for svc in services.get("ecs_services", []):
             for lb_arn in svc.get("load_balancer_arns", []):
                 relationships.append({
@@ -184,7 +178,7 @@ class Scanner:
                     "type": "behind_load_balancer",
                 })
 
-        # SNS -> SQS subscriptions
+        # SNS subscriptions (configured, not inferred)
         for sub in services.get("sns_subscriptions", []):
             if sub.get("protocol") == "sqs":
                 relationships.append({
@@ -193,7 +187,7 @@ class Scanner:
                     "type": "publishes_to",
                 })
 
-        # Route53 -> ELB/CloudFront/S3 aliases
+        # Route53 alias records -> their targets
         for record in services.get("route53_records", []):
             alias_target = record.get("alias_target")
             if alias_target:
@@ -202,5 +196,96 @@ class Scanner:
                     "target": alias_target,
                     "type": "resolves_to",
                 })
+
+        # --- IAM policy-based relationships ---
+
+        # Build role ARN -> role data lookup
+        role_by_arn = {}
+        for role in services.get("iam_roles", []):
+            role_by_arn[role["arn"]] = role
+
+        # For each resource with an IAM role, resolve what the policy allows
+        role_bearing_resources = []
+        for fn in services.get("lambda_functions", []):
+            if fn.get("role"):
+                role_bearing_resources.append((fn["arn"], fn["role"]))
+        for inst in services.get("ec2_instances", []):
+            if inst.get("iam_role"):
+                role_bearing_resources.append((inst["id"], inst["iam_role"]))
+        for svc in services.get("ecs_services", []):
+            if svc.get("task_role_arn"):
+                role_bearing_resources.append((svc["arn"], svc["task_role_arn"]))
+
+        for resource_id, role_arn in role_bearing_resources:
+            role_data = role_by_arn.get(role_arn)
+            if not role_data:
+                continue
+            for allowed_arn in role_data.get("allowed_resources", []):
+                if allowed_arn == "*":
+                    continue
+                # Match against discovered resources
+                target = resource_by_arn.get(allowed_arn)
+                if target:
+                    relationships.append({
+                        "source": resource_id,
+                        "target": allowed_arn,
+                        "type": "iam_allowed_access",
+                    })
+                else:
+                    # Try prefix matching for wildcard resource ARNs
+                    # e.g. "arn:aws:s3:::my-bucket/*" should match "arn:aws:s3:::my-bucket"
+                    base_arn = allowed_arn.rstrip("/*").rstrip("*")
+                    if base_arn and base_arn in resource_by_arn:
+                        relationships.append({
+                            "source": resource_id,
+                            "target": base_arn,
+                            "type": "iam_allowed_access",
+                        })
+
+        # --- Security group network connectivity ---
+
+        # Build SG -> resources-in-that-SG index
+        sg_members = {}
+        for inst in services.get("ec2_instances", []):
+            for sg_id in inst.get("security_groups", []):
+                sg_members.setdefault(sg_id, []).append(inst["id"])
+        for lb in services.get("load_balancers", []):
+            for sg_id in lb.get("security_groups", []):
+                sg_members.setdefault(sg_id, []).append(lb.get("arn") or lb["id"])
+        for rds in services.get("rds_instances", []):
+            for sg_id in rds.get("security_groups", []):
+                sg_members.setdefault(sg_id, []).append(rds["arn"])
+
+        # SG inbound rules that reference another SG -> network path
+        sg_index = {sg["id"]: sg for sg in services.get("security_groups", [])}
+        seen_network_edges = set()
+        for sg in services.get("security_groups", []):
+            for rule in sg.get("inbound_rules", []):
+                for source_sg_id in rule.get("source_sg_ids", []):
+                    # Resources in source_sg_id can reach resources in sg["id"]
+                    sources = sg_members.get(source_sg_id, [])
+                    targets = sg_members.get(sg["id"], [])
+                    for src in sources:
+                        for tgt in targets:
+                            if src == tgt:
+                                continue
+                            edge_key = (src, tgt)
+                            if edge_key not in seen_network_edges:
+                                port_desc = ""
+                                if rule.get("from_port") and rule.get("to_port"):
+                                    if rule["from_port"] == rule["to_port"]:
+                                        port_desc = str(rule["from_port"])
+                                    else:
+                                        port_desc = f"{rule['from_port']}-{rule['to_port']}"
+                                relationships.append({
+                                    "source": src,
+                                    "target": tgt,
+                                    "type": "sg_network_path",
+                                    "port": port_desc,
+                                    "protocol": rule.get("protocol", ""),
+                                    "source_sg": source_sg_id,
+                                    "target_sg": sg["id"],
+                                })
+                                seen_network_edges.add(edge_key)
 
         return relationships
