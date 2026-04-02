@@ -5,7 +5,8 @@ from diagrams.aws.compute import EC2, Lambda, ECS, EKS, Batch
 from diagrams.aws.database import DDB, RDS, ElastiCache, Redshift
 from diagrams.aws.network import ELB, ALB, NLB, CloudFront, Route53, APIGateway, NATGateway, VPC as VPCIcon
 from diagrams.aws.storage import S3, EFS
-from diagrams.aws.integration import SQS, SNS, Eventbridge, StepFunctions, Kinesis
+from diagrams.aws.integration import SQS, SNS, Eventbridge, StepFunctions
+from diagrams.aws.analytics import Kinesis
 from diagrams.aws.security import IAM, KMS, SecretsManager, WAF, ACM
 from diagrams.aws.management import Cloudwatch, Cloudtrail
 
