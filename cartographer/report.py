@@ -66,12 +66,49 @@ No relationships inferred.
 """)
 
 CATEGORY_MAP = {
-    "Compute": ["ec2_instances", "lambda_functions", "ecs_clusters", "ecs_services", "eks_clusters", "batch_compute_environments"],
-    "Storage & Database": ["s3_buckets", "dynamodb_tables", "rds_instances", "rds_clusters", "elasticache_clusters", "efs_file_systems", "redshift_clusters"],
-    "Networking": ["vpcs", "subnets", "load_balancers", "cloudfront_distributions", "route53_hosted_zones", "api_gateways", "api_gateways_v2", "nat_gateways"],
-    "Messaging": ["sqs_queues", "sns_topics", "eventbridge_rules", "step_functions", "kinesis_streams"],
-    "Security": ["iam_roles", "kms_keys", "secrets", "waf_web_acls", "acm_certificates", "security_groups"],
-    "Monitoring": ["cloudwatch_alarms", "cloudwatch_dashboards", "cloudtrail_trails", "log_groups"],
+    "Compute": [
+        "ec2_instances", "lambda_functions", "ecs_clusters", "ecs_services", "eks_clusters",
+        "batch_compute_environments", "auto_scaling_groups", "lightsail_instances",
+        "beanstalk_environments", "apprunner_services",
+    ],
+    "Storage": [
+        "s3_buckets", "ebs_volumes", "efs_file_systems",
+    ],
+    "Database": [
+        "dynamodb_tables", "rds_instances", "rds_clusters", "elasticache_clusters", "redshift_clusters",
+        "opensearch_domains", "neptune_clusters", "documentdb_clusters", "memorydb_clusters",
+        "dax_clusters", "qldb_ledgers", "timestream_databases", "keyspaces_keyspaces",
+    ],
+    "Networking": [
+        "vpcs", "subnets", "load_balancers", "target_groups", "cloudfront_distributions",
+        "route53_hosted_zones", "api_gateways", "api_gateways_v2", "nat_gateways",
+        "transit_gateways", "vpn_connections", "vpc_endpoints", "direct_connect_connections",
+        "network_firewalls", "global_accelerators", "elastic_ips",
+    ],
+    "Messaging & Integration": [
+        "sqs_queues", "sns_topics", "eventbridge_rules", "step_functions",
+        "kinesis_streams", "kinesis_firehose_streams", "mq_brokers",
+        "appsync_apis",
+    ],
+    "Analytics & ML": [
+        "glue_databases", "glue_jobs", "glue_crawlers", "athena_workgroups",
+        "msk_clusters", "emr_clusters",
+        "sagemaker_endpoints", "sagemaker_notebooks", "sagemaker_models",
+    ],
+    "Security & Identity": [
+        "iam_roles", "security_groups", "kms_keys", "secrets", "waf_web_acls", "acm_certificates",
+        "cognito_user_pools", "cognito_identity_pools",
+        "guardduty_detectors", "securityhub_hubs", "inspector_findings_summary", "macie_sessions",
+        "ssm_parameters", "backup_plans", "backup_vaults",
+    ],
+    "Application & DevOps": [
+        "cloudformation_stacks", "amplify_apps",
+        "codepipeline_pipelines", "codebuild_projects", "codedeploy_applications", "codecommit_repositories",
+    ],
+    "Monitoring & Governance": [
+        "cloudwatch_alarms", "composite_alarms", "cloudwatch_dashboards", "cloudtrail_trails", "log_groups",
+        "config_rules", "config_recorders", "xray_groups",
+    ],
 }
 
 

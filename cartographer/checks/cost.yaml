@@ -124,3 +124,76 @@
     field: enabled
     value: false
   recommendation: Remove disabled distributions if no longer needed
+
+# --- New service checks ---
+
+- id: ebs-unattached
+  title: EBS volume is not attached to any instance
+  severity: warning
+  pillar: cost
+  resource_type: ebs_volumes
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: state
+    value: "available"
+  recommendation: Delete unattached EBS volumes or snapshot them for backup
+
+- id: elastic-ip-unassociated
+  title: Elastic IP is not associated with a running resource
+  severity: warning
+  pillar: cost
+  resource_type: elastic_ips
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: associated
+    value: false
+  recommendation: Unassociated Elastic IPs incur hourly charges — release if unused
+
+- id: opensearch-dedicated-master
+  title: OpenSearch domain has dedicated master nodes (review cost)
+  severity: info
+  pillar: cost
+  resource_type: opensearch_domains
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: field_equals
+    field: dedicated_master
+    value: true
+  recommendation: Review if dedicated masters are needed for your cluster size
+
+- id: emr-auto-terminate-disabled
+  title: EMR cluster does not auto-terminate
+  severity: warning
+  pillar: cost
+  resource_type: emr_clusters
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: auto_terminate
+    value: false
+  recommendation: Enable auto-terminate for transient EMR clusters to avoid idle costs
+
+- id: sagemaker-notebook-running
+  title: SageMaker notebook instance is in service (review if needed)
+  severity: info
+  pillar: cost
+  resource_type: sagemaker_notebooks
+  frameworks: [wa-cost/COST-8]
+  condition:
+    type: field_equals
+    field: status
+    value: "InService"
+  recommendation: Stop unused SageMaker notebook instances to reduce compute costs
+
+- id: multi-region-sprawl
+  title: Resources spread across many regions
+  severity: info
+  pillar: cost
+  resource_type: ec2_instances
+  frameworks: [wa-cost/COST-7]
+  condition:
+    type: cross_ref
+    check: region_count_high
+  recommendation: Consolidate resources into fewer regions to reduce cross-region data transfer costs

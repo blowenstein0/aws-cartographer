@@ -104,3 +104,74 @@
     field: auto_minor_version_upgrade
     value: false
   recommendation: Enable auto minor version upgrade to stay current with patches
+
+# --- New service checks ---
+
+- id: cfn-stack-drifted
+  title: CloudFormation stack has drifted from its template
+  severity: warning
+  pillar: operational_excellence
+  resource_type: cloudformation_stacks
+  frameworks: [wa-ops/OPS-6]
+  condition:
+    type: field_equals
+    field: drift_status
+    value: "DRIFTED"
+  recommendation: Investigate and remediate stack drift or update the template
+
+- id: config-recorder-not-active
+  title: AWS Config recorder is not active
+  severity: warning
+  pillar: operational_excellence
+  resource_type: config_recorders
+  frameworks: [wa-ops/OPS-8, cis-aws-3.0/3.5]
+  condition:
+    type: field_equals
+    field: recording
+    value: false
+  recommendation: Enable Config recording to track resource configuration changes
+
+- id: no-config-rules
+  title: No AWS Config rules configured
+  severity: warning
+  pillar: operational_excellence
+  resource_type: config_rules
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: zero_resources
+  recommendation: Configure AWS Config rules for automated compliance checking
+
+- id: log-group-no-retention
+  title: Log group has no retention policy (stores logs indefinitely)
+  severity: info
+  pillar: operational_excellence
+  resource_type: log_groups
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: field_absent
+    field: retention_days
+  recommendation: Set a log retention period to manage storage costs
+
+- id: appsync-no-logging
+  title: AppSync API does not have logging enabled
+  severity: info
+  pillar: operational_excellence
+  resource_type: appsync_apis
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: field_equals
+    field: log_config
+    value: false
+  recommendation: Enable CloudWatch logging for AppSync APIs
+
+- id: beanstalk-unhealthy
+  title: Elastic Beanstalk environment is not healthy
+  severity: warning
+  pillar: operational_excellence
+  resource_type: beanstalk_environments
+  frameworks: [wa-ops/OPS-8]
+  condition:
+    type: field_not_in
+    field: health
+    values: ["Green"]
+  recommendation: Investigate and resolve health issues in the Beanstalk environment

@@ -126,3 +126,99 @@
     type: cross_ref
     check: vpc_single_az
   recommendation: Create subnets in at least 2 availability zones for high availability
+
+# --- New service checks ---
+
+- id: neptune-no-deletion-protection
+  title: Neptune cluster has no deletion protection
+  severity: warning
+  pillar: reliability
+  resource_type: neptune_clusters
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: deletion_protection
+    value: false
+  recommendation: Enable deletion protection on Neptune clusters
+
+- id: neptune-low-backup
+  title: Neptune cluster backup retention is less than 7 days
+  severity: warning
+  pillar: reliability
+  resource_type: neptune_clusters
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_less_than
+    field: backup_retention
+    value: 7
+  recommendation: Set backup retention to at least 7 days
+
+- id: documentdb-no-deletion-protection
+  title: DocumentDB cluster has no deletion protection
+  severity: warning
+  pillar: reliability
+  resource_type: documentdb_clusters
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: deletion_protection
+    value: false
+  recommendation: Enable deletion protection on DocumentDB clusters
+
+- id: opensearch-no-zone-awareness
+  title: OpenSearch domain does not have zone awareness enabled
+  severity: warning
+  pillar: reliability
+  resource_type: opensearch_domains
+  frameworks: [wa-rel/REL-2]
+  condition:
+    type: field_equals
+    field: zone_awareness
+    value: false
+  recommendation: Enable zone awareness for multi-AZ deployment
+
+- id: cfn-no-termination-protection
+  title: CloudFormation stack has no termination protection
+  severity: info
+  pillar: reliability
+  resource_type: cloudformation_stacks
+  frameworks: []
+  condition:
+    type: field_equals
+    field: termination_protection
+    value: false
+  recommendation: Enable termination protection on production stacks
+
+- id: qldb-no-deletion-protection
+  title: QLDB ledger has no deletion protection
+  severity: warning
+  pillar: reliability
+  resource_type: qldb_ledgers
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: field_equals
+    field: deletion_protection
+    value: false
+  recommendation: Enable deletion protection on QLDB ledgers
+
+- id: no-backup-plans
+  title: No AWS Backup plans configured
+  severity: warning
+  pillar: reliability
+  resource_type: backup_plans
+  frameworks: [wa-rel/REL-9]
+  condition:
+    type: zero_resources
+  recommendation: Create AWS Backup plans for automated backup management
+
+- id: emr-no-termination-protection
+  title: EMR cluster has no termination protection
+  severity: warning
+  pillar: reliability
+  resource_type: emr_clusters
+  frameworks: []
+  condition:
+    type: field_equals
+    field: termination_protected
+    value: false
+  recommendation: Enable termination protection on production EMR clusters

@@ -1,4 +1,4 @@
-"""Scan security services: IAM, KMS, Secrets Manager, WAF, ACM."""
+"""Scan security services: IAM, KMS, Secrets Manager, WAF, ACM, GuardDuty, Security Hub, Inspector, Macie, SSM Parameters, Backup."""
 
 from cartographer.scanners import BaseScanner
 
@@ -34,6 +34,34 @@ class SecurityScanner(BaseScanner):
         security_groups = self._scan_security_groups()
         if security_groups:
             results["security_groups"] = security_groups
+
+        guardduty = self._scan_guardduty()
+        if guardduty:
+            results["guardduty_detectors"] = guardduty
+
+        securityhub = self._scan_security_hub()
+        if securityhub:
+            results["securityhub_hubs"] = securityhub
+
+        inspector = self._scan_inspector()
+        if inspector:
+            results["inspector_findings_summary"] = inspector
+
+        macie = self._scan_macie()
+        if macie:
+            results["macie_sessions"] = macie
+
+        ssm_params = self._scan_ssm_parameters()
+        if ssm_params:
+            results["ssm_parameters"] = ssm_params
+
+        backup_plans = self._scan_backup_plans()
+        if backup_plans:
+            results["backup_plans"] = backup_plans
+
+        backup_vaults = self._scan_backup_vaults()
+        if backup_vaults:
+            results["backup_vaults"] = backup_vaults
 
         return results
 
@@ -254,3 +282,148 @@ class SecurityScanner(BaseScanner):
                 "outbound_rules": outbound_rules,
             })
         return sgs
+
+    def _scan_guardduty(self):
+        client = self.session.client("guardduty", region_name=self.region)
+        detectors = []
+        detector_ids = self._safe_call(
+            lambda: client.list_detectors()["DetectorIds"],
+            default=[],
+        )
+        for did in detector_ids:
+            info = self._safe_call(
+                lambda: client.get_detector(DetectorId=did),
+                default={},
+            )
+            detectors.append({
+                "id": did,
+                "type": "guardduty_detector",
+                "region": self.region,
+                "name": f"guardduty-{did[:8]}",
+                "status": info.get("Status"),
+                "finding_publishing_frequency": info.get("FindingPublishingFrequency"),
+                "service_role": info.get("ServiceRole"),
+                "s3_logs_enabled": info.get("DataSources", {}).get("S3Logs", {}).get("Status") == "ENABLED",
+            })
+        return detectors
+
+    def _scan_security_hub(self):
+        client = self.session.client("securityhub", region_name=self.region)
+        hubs = []
+        info = self._safe_call(
+            lambda: client.describe_hub(),
+            default=None,
+        )
+        if info:
+            standards = self._safe_call(
+                lambda: client.get_enabled_standards()["StandardsSubscriptions"],
+                default=[],
+            )
+            hubs.append({
+                "arn": info.get("HubArn"),
+                "id": "securityhub",
+                "type": "securityhub_hub",
+                "region": self.region,
+                "name": "Security Hub",
+                "auto_enable_controls": info.get("AutoEnableControls", False),
+                "subscribed_at": info.get("SubscribedAt"),
+                "enabled_standards": [s.get("StandardsArn", "").split("/")[-2] for s in standards],
+            })
+        return hubs
+
+    def _scan_inspector(self):
+        client = self.session.client("inspector2", region_name=self.region)
+        summaries = []
+        info = self._safe_call(
+            lambda: client.batch_get_account_status(accountIds=[])["accounts"],
+            default=[],
+        )
+        for account in info:
+            state = account.get("state", {})
+            summaries.append({
+                "id": f"inspector-{account.get('accountId', 'unknown')}",
+                "type": "inspector_status",
+                "region": self.region,
+                "name": "Inspector",
+                "ec2_status": state.get("ec2", {}).get("status"),
+                "ecr_status": state.get("ecr", {}).get("status"),
+                "lambda_status": state.get("lambda", {}).get("status"),
+            })
+        return summaries
+
+    def _scan_macie(self):
+        client = self.session.client("macie2", region_name=self.region)
+        sessions = []
+        info = self._safe_call(
+            lambda: client.get_macie_session(),
+            default=None,
+        )
+        if info and info.get("status") != "PAUSED":
+            sessions.append({
+                "id": "macie",
+                "type": "macie_session",
+                "region": self.region,
+                "name": "Macie",
+                "status": info.get("status"),
+                "finding_publishing_frequency": info.get("findingPublishingFrequency"),
+                "service_role": info.get("serviceRole"),
+            })
+        return sessions
+
+    def _scan_ssm_parameters(self):
+        client = self.session.client("ssm", region_name=self.region)
+        params = []
+        paginator = client.get_paginator("describe_parameters")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            for p in page.get("Parameters", []):
+                params.append({
+                    "id": p["Name"],
+                    "type": "ssm_parameter",
+                    "region": self.region,
+                    "name": p["Name"],
+                    "param_type": p.get("Type"),
+                    "tier": p.get("Tier"),
+                    "version": p.get("Version"),
+                    "data_type": p.get("DataType"),
+                })
+        return params
+
+    def _scan_backup_plans(self):
+        client = self.session.client("backup", region_name=self.region)
+        plans = []
+        raw = self._safe_call(
+            lambda: client.list_backup_plans()["BackupPlansList"],
+            default=[],
+        )
+        for p in raw:
+            plans.append({
+                "arn": p.get("BackupPlanArn"),
+                "id": p["BackupPlanId"],
+                "type": "backup_plan",
+                "region": self.region,
+                "name": p.get("BackupPlanName"),
+                "version_id": p.get("VersionId"),
+            })
+        return plans
+
+    def _scan_backup_vaults(self):
+        client = self.session.client("backup", region_name=self.region)
+        vaults = []
+        raw = self._safe_call(
+            lambda: client.list_backup_vaults()["BackupVaultList"],
+            default=[],
+        )
+        for v in raw:
+            if v["BackupVaultName"].startswith("aws/"):
+                continue
+            vaults.append({
+                "arn": v.get("BackupVaultArn"),
+                "id": v["BackupVaultName"],
+                "type": "backup_vault",
+                "region": self.region,
+                "name": v["BackupVaultName"],
+                "recovery_points": v.get("NumberOfRecoveryPoints", 0),
+                "encrypted": bool(v.get("EncryptionKeyArn")),
+                "locked": v.get("Locked", False),
+            })
+        return vaults

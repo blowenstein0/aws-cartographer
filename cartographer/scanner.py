@@ -11,6 +11,11 @@ from cartographer.scanners.networking import NetworkingScanner
 from cartographer.scanners.messaging import MessagingScanner
 from cartographer.scanners.security import SecurityScanner
 from cartographer.scanners.monitoring import MonitoringScanner
+from cartographer.scanners.database import DatabaseScanner
+from cartographer.scanners.analytics import AnalyticsScanner
+from cartographer.scanners.application import ApplicationScanner
+from cartographer.scanners.developer import DeveloperToolsScanner
+from cartographer.scanners.ml import MLScanner
 
 console = Console()
 
@@ -77,6 +82,11 @@ class Scanner:
             MessagingScanner,
             SecurityScanner,
             MonitoringScanner,
+            DatabaseScanner,
+            AnalyticsScanner,
+            ApplicationScanner,
+            DeveloperToolsScanner,
+            MLScanner,
         ]
 
         for region in regions:

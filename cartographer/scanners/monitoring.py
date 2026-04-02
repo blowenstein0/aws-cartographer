@@ -1,4 +1,4 @@
-"""Scan monitoring services: CloudWatch, CloudTrail."""
+"""Scan monitoring services: CloudWatch, CloudTrail, AWS Config, X-Ray, Health."""
 
 from cartographer.scanners import BaseScanner
 
@@ -22,6 +22,22 @@ class MonitoringScanner(BaseScanner):
         log_groups = self._scan_log_groups()
         if log_groups:
             results["log_groups"] = log_groups
+
+        config_rules = self._scan_config_rules()
+        if config_rules:
+            results["config_rules"] = config_rules
+
+        config_recorders = self._scan_config_recorders()
+        if config_recorders:
+            results["config_recorders"] = config_recorders
+
+        xray_groups = self._scan_xray_groups()
+        if xray_groups:
+            results["xray_groups"] = xray_groups
+
+        composite_alarms = self._scan_composite_alarms()
+        if composite_alarms:
+            results["composite_alarms"] = composite_alarms
 
         return results
 
@@ -103,3 +119,87 @@ class MonitoringScanner(BaseScanner):
                     "retention_days": lg.get("retentionInDays"),
                 })
         return groups
+
+    def _scan_config_rules(self):
+        client = self.session.client("config", region_name=self.region)
+        rules = []
+        paginator = client.get_paginator("describe_config_rules")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            for rule in page.get("ConfigRules", []):
+                rules.append({
+                    "arn": rule.get("ConfigRuleArn"),
+                    "id": rule["ConfigRuleName"],
+                    "type": "config_rule",
+                    "region": self.region,
+                    "name": rule["ConfigRuleName"],
+                    "state": rule.get("ConfigRuleState"),
+                    "source_owner": rule.get("Source", {}).get("Owner"),
+                    "source_identifier": rule.get("Source", {}).get("SourceIdentifier"),
+                    "compliance": rule.get("Compliance", {}).get("ComplianceType"),
+                })
+        return rules
+
+    def _scan_config_recorders(self):
+        client = self.session.client("config", region_name=self.region)
+        recorders = []
+        raw = self._safe_call(
+            lambda: client.describe_configuration_recorders()["ConfigurationRecorders"],
+            default=[],
+        )
+        statuses = self._safe_call(
+            lambda: client.describe_configuration_recorder_status()["ConfigurationRecordersStatus"],
+            default=[],
+        )
+        status_by_name = {s["name"]: s for s in statuses}
+        for r in raw:
+            name = r["name"]
+            status = status_by_name.get(name, {})
+            recorders.append({
+                "id": name,
+                "type": "config_recorder",
+                "region": self.region,
+                "name": name,
+                "role_arn": r.get("roleARN"),
+                "all_supported": r.get("recordingGroup", {}).get("allSupported", False),
+                "include_global": r.get("recordingGroup", {}).get("includeGlobalResourceTypes", False),
+                "recording": status.get("recording", False),
+                "last_status": status.get("lastStatus"),
+            })
+        return recorders
+
+    def _scan_xray_groups(self):
+        client = self.session.client("xray", region_name=self.region)
+        groups = []
+        raw = self._safe_call(
+            lambda: client.get_groups()["Groups"],
+            default=[],
+        )
+        for g in raw:
+            groups.append({
+                "arn": g.get("GroupARN"),
+                "id": g["GroupName"],
+                "type": "xray_group",
+                "region": self.region,
+                "name": g["GroupName"],
+                "filter_expression": g.get("FilterExpression"),
+                "insights_enabled": g.get("InsightsConfiguration", {}).get("InsightsEnabled", False),
+            })
+        return groups
+
+    def _scan_composite_alarms(self):
+        cw = self.session.client("cloudwatch", region_name=self.region)
+        alarms = []
+        paginator = cw.get_paginator("describe_alarms")
+        for page in self._safe_call(lambda: paginator.paginate(AlarmTypes=["CompositeAlarm"]), default=[]):
+            for alarm in page.get("CompositeAlarms", []):
+                alarms.append({
+                    "arn": alarm.get("AlarmArn"),
+                    "id": alarm["AlarmName"],
+                    "type": "composite_alarm",
+                    "region": self.region,
+                    "name": alarm["AlarmName"],
+                    "state": alarm.get("StateValue"),
+                    "rule": alarm.get("AlarmRule"),
+                    "actions": alarm.get("AlarmActions", []),
+                })
+        return alarms

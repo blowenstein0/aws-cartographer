@@ -281,3 +281,181 @@
     type: field_empty
     field: dlq_arn
   recommendation: Configure a DLQ (SQS or SNS) to capture failed invocations
+
+# --- New service checks ---
+
+- id: opensearch-no-encryption-at-rest
+  title: OpenSearch domain does not encrypt data at rest
+  severity: critical
+  pillar: security
+  resource_type: opensearch_domains
+  frameworks: [pci-dss/3.4, hipaa/164.312(a)(2)(iv)]
+  condition:
+    type: field_equals
+    field: encrypted_at_rest
+    value: false
+  recommendation: Enable encryption at rest for OpenSearch domains
+
+- id: opensearch-no-node-to-node
+  title: OpenSearch domain does not encrypt node-to-node traffic
+  severity: warning
+  pillar: security
+  resource_type: opensearch_domains
+  frameworks: [pci-dss/4.1]
+  condition:
+    type: field_equals
+    field: node_to_node_encryption
+    value: false
+  recommendation: Enable node-to-node encryption for OpenSearch domains
+
+- id: neptune-not-encrypted
+  title: Neptune cluster storage is not encrypted
+  severity: critical
+  pillar: security
+  resource_type: neptune_clusters
+  frameworks: [pci-dss/3.4]
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Enable encryption at rest for Neptune clusters
+
+- id: documentdb-not-encrypted
+  title: DocumentDB cluster storage is not encrypted
+  severity: critical
+  pillar: security
+  resource_type: documentdb_clusters
+  frameworks: [pci-dss/3.4]
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Enable encryption at rest for DocumentDB clusters
+
+- id: ebs-not-encrypted
+  title: EBS volume is not encrypted
+  severity: warning
+  pillar: security
+  resource_type: ebs_volumes
+  frameworks: [cis-aws-3.0/2.2.1, pci-dss/3.4]
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Enable encryption for EBS volumes
+
+- id: cognito-no-mfa
+  title: Cognito user pool does not require MFA
+  severity: warning
+  pillar: security
+  resource_type: cognito_user_pools
+  frameworks: [cis-aws-3.0/1.10]
+  condition:
+    type: field_equals
+    field: mfa_configuration
+    value: "OFF"
+  recommendation: Enable MFA for Cognito user pools
+
+- id: cognito-unauthenticated-access
+  title: Cognito identity pool allows unauthenticated access
+  severity: warning
+  pillar: security
+  resource_type: cognito_identity_pools
+  frameworks: []
+  condition:
+    type: field_equals
+    field: allow_unauthenticated
+    value: true
+  recommendation: Disable unauthenticated access unless explicitly needed
+
+- id: guardduty-not-enabled
+  title: GuardDuty is not enabled in this region
+  severity: critical
+  pillar: security
+  resource_type: guardduty_detectors
+  frameworks: [cis-aws-3.0/4.1]
+  condition:
+    type: zero_resources
+  recommendation: Enable GuardDuty for threat detection across all regions
+
+- id: securityhub-not-enabled
+  title: Security Hub is not enabled in this region
+  severity: warning
+  pillar: security
+  resource_type: securityhub_hubs
+  frameworks: [cis-aws-3.0/4.2]
+  condition:
+    type: zero_resources
+  recommendation: Enable Security Hub for centralized security findings
+
+- id: config-recorder-not-recording
+  title: AWS Config recorder is not recording
+  severity: critical
+  pillar: security
+  resource_type: config_recorders
+  frameworks: [cis-aws-3.0/3.5]
+  condition:
+    type: field_equals
+    field: recording
+    value: false
+  recommendation: Enable AWS Config recording for compliance auditing
+
+- id: sagemaker-notebook-direct-internet
+  title: SageMaker notebook has direct internet access
+  severity: warning
+  pillar: security
+  resource_type: sagemaker_notebooks
+  frameworks: []
+  condition:
+    type: field_equals
+    field: direct_internet_access
+    value: "Enabled"
+  recommendation: Disable direct internet access and route through VPC
+
+- id: sagemaker-notebook-root-access
+  title: SageMaker notebook has root access enabled
+  severity: warning
+  pillar: security
+  resource_type: sagemaker_notebooks
+  frameworks: []
+  condition:
+    type: field_equals
+    field: root_access
+    value: "Enabled"
+  recommendation: Disable root access on SageMaker notebook instances
+
+- id: codebuild-privileged-mode
+  title: CodeBuild project has privileged mode enabled
+  severity: warning
+  pillar: security
+  resource_type: codebuild_projects
+  frameworks: []
+  condition:
+    type: field_equals
+    field: privileged
+    value: true
+  recommendation: Disable privileged mode unless Docker builds are required
+
+- id: firehose-not-encrypted
+  title: Kinesis Firehose stream is not encrypted
+  severity: warning
+  pillar: security
+  resource_type: kinesis_firehose_streams
+  frameworks: [pci-dss/3.4]
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Enable server-side encryption for Kinesis Firehose streams
+
+- id: backup-vault-not-encrypted
+  title: Backup vault is not encrypted with a customer-managed key
+  severity: info
+  pillar: security
+  resource_type: backup_vaults
+  frameworks: []
+  condition:
+    type: field_equals
+    field: encrypted
+    value: false
+  recommendation: Use a customer-managed KMS key for backup vault encryption

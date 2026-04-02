@@ -1,4 +1,4 @@
-"""Scan networking services: VPC, ELB, CloudFront, Route 53, API Gateway, NAT Gateway."""
+"""Scan networking services: VPC, ELB, CloudFront, Route 53, API Gateway, NAT Gateway, Transit GW, VPN, VPC Endpoints, Global Accelerator, Direct Connect."""
 
 from cartographer.scanners import BaseScanner
 
@@ -35,8 +35,32 @@ class NetworkingScanner(BaseScanner):
         if api_gw_v2:
             results["api_gateways_v2"] = api_gw_v2
 
+        transit_gws = self._scan_transit_gateways()
+        if transit_gws:
+            results["transit_gateways"] = transit_gws
+
+        vpn_connections = self._scan_vpn_connections()
+        if vpn_connections:
+            results["vpn_connections"] = vpn_connections
+
+        vpc_endpoints = self._scan_vpc_endpoints()
+        if vpc_endpoints:
+            results["vpc_endpoints"] = vpc_endpoints
+
+        direct_connects = self._scan_direct_connect()
+        if direct_connects:
+            results["direct_connect_connections"] = direct_connects
+
+        network_firewalls = self._scan_network_firewall()
+        if network_firewalls:
+            results["network_firewalls"] = network_firewalls
+
         # Global services - scan only in us-east-1
         if self.region == "us-east-1":
+            global_accelerators = self._scan_global_accelerator()
+            if global_accelerators:
+                results["global_accelerators"] = global_accelerators
+
             distributions = self._scan_cloudfront()
             if distributions:
                 results["cloudfront_distributions"] = distributions
@@ -297,3 +321,141 @@ class NetworkingScanner(BaseScanner):
                 })
 
         return hosted_zones, records
+
+    def _scan_transit_gateways(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        tgws = []
+        raw = self._safe_call(lambda: ec2.describe_transit_gateways()["TransitGateways"], default=[])
+        for tgw in raw:
+            name = ""
+            for tag in tgw.get("Tags", []):
+                if tag["Key"] == "Name":
+                    name = tag["Value"]
+            tgws.append({
+                "id": tgw["TransitGatewayId"],
+                "arn": tgw.get("TransitGatewayArn"),
+                "type": "transit_gateway",
+                "region": self.region,
+                "name": name or tgw["TransitGatewayId"],
+                "state": tgw.get("State"),
+                "owner_id": tgw.get("OwnerId"),
+                "auto_accept_shared": tgw.get("Options", {}).get("AutoAcceptSharedAttachments"),
+                "default_route_table_association": tgw.get("Options", {}).get("DefaultRouteTableAssociation"),
+            })
+        return tgws
+
+    def _scan_vpn_connections(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        vpns = []
+        raw = self._safe_call(lambda: ec2.describe_vpn_connections()["VpnConnections"], default=[])
+        for vpn in raw:
+            name = ""
+            for tag in vpn.get("Tags", []):
+                if tag["Key"] == "Name":
+                    name = tag["Value"]
+            vpns.append({
+                "id": vpn["VpnConnectionId"],
+                "type": "vpn_connection",
+                "region": self.region,
+                "name": name or vpn["VpnConnectionId"],
+                "state": vpn.get("State"),
+                "vpn_type": vpn.get("Type"),
+                "transit_gateway_id": vpn.get("TransitGatewayId"),
+                "vpn_gateway_id": vpn.get("VpnGatewayId"),
+                "customer_gateway_id": vpn.get("CustomerGatewayId"),
+                "category": vpn.get("Category"),
+            })
+        return vpns
+
+    def _scan_vpc_endpoints(self):
+        ec2 = self.session.client("ec2", region_name=self.region)
+        endpoints = []
+        paginator = ec2.get_paginator("describe_vpc_endpoints")
+        for page in self._safe_call(lambda: paginator.paginate(), default=[]):
+            for ep in page.get("VpcEndpoints", []):
+                name = ""
+                for tag in ep.get("Tags", []):
+                    if tag["Key"] == "Name":
+                        name = tag["Value"]
+                endpoints.append({
+                    "id": ep["VpcEndpointId"],
+                    "type": "vpc_endpoint",
+                    "region": self.region,
+                    "name": name or ep["VpcEndpointId"],
+                    "service_name": ep.get("ServiceName"),
+                    "vpc_id": ep.get("VpcId"),
+                    "endpoint_type": ep.get("VpcEndpointType"),
+                    "state": ep.get("State"),
+                    "private_dns_enabled": ep.get("PrivateDnsEnabled", False),
+                })
+        return endpoints
+
+    def _scan_direct_connect(self):
+        client = self.session.client("directconnect", region_name=self.region)
+        connections = []
+        raw = self._safe_call(
+            lambda: client.describe_connections()["connections"],
+            default=[],
+        )
+        for c in raw:
+            connections.append({
+                "id": c["connectionId"],
+                "type": "direct_connect_connection",
+                "region": self.region,
+                "name": c.get("connectionName"),
+                "state": c.get("connectionState"),
+                "bandwidth": c.get("bandwidth"),
+                "location": c.get("location"),
+                "vlan": c.get("vlan"),
+                "partner_name": c.get("partnerName"),
+                "has_logical_redundancy": c.get("hasLogicalRedundancy"),
+                "encryption_mode": c.get("encryptionMode"),
+            })
+        return connections
+
+    def _scan_network_firewall(self):
+        client = self.session.client("network-firewall", region_name=self.region)
+        firewalls = []
+        raw = self._safe_call(
+            lambda: client.list_firewalls()["Firewalls"],
+            default=[],
+        )
+        for fw in raw:
+            info = self._safe_call(
+                lambda: client.describe_firewall(FirewallArn=fw["FirewallArn"])["Firewall"],
+                default={},
+            )
+            firewalls.append({
+                "arn": fw.get("FirewallArn"),
+                "id": fw.get("FirewallName"),
+                "type": "network_firewall",
+                "region": self.region,
+                "name": fw.get("FirewallName"),
+                "vpc_id": info.get("VpcId"),
+                "policy_arn": info.get("FirewallPolicyArn"),
+                "delete_protection": info.get("DeleteProtection", False),
+                "subnet_change_protection": info.get("SubnetChangeProtection", False),
+            })
+        return firewalls
+
+    def _scan_global_accelerator(self):
+        client = self.session.client("globalaccelerator", region_name="us-west-2")
+        accelerators = []
+        raw = self._safe_call(
+            lambda: client.list_accelerators()["Accelerators"],
+            default=[],
+        )
+        for a in raw:
+            accelerators.append({
+                "arn": a.get("AcceleratorArn"),
+                "id": a.get("Name"),
+                "type": "global_accelerator",
+                "region": "global",
+                "name": a.get("Name"),
+                "status": a.get("Status"),
+                "enabled": a.get("Enabled"),
+                "dns_name": a.get("DnsName"),
+                "ip_address_type": a.get("IpAddressType"),
+                "ip_addresses": [ip.get("IpAddress") for s in a.get("IpSets", []) for ip in s.get("IpAddresses", []) if isinstance(ip, dict)] if a.get("IpSets") else [],
+            })
+        return accelerators
