@@ -30,9 +30,11 @@ REPORT_TEMPLATE = Template("""\
 {% for service_type in service_types %}{% if resources.get(service_type) %}\
 ### {{ service_type | replace('_', ' ') | title }}
 
-{% for r in resources[service_type] %}\
-- **{{ r.name or r.id }}** {% if r.region %}({{ r.region }}){% endif %}{% for key, val in r.items() if key not in ['id', 'arn', 'type', 'region', 'name', 'tags', 'event_source_arns', 'integration_uris', 'trust_policy_principals', 'security_groups', 'origins', 'allowed_actions', 'allowed_resources', 'inbound_rules', 'outbound_rules'] and val is not none and val != '' and val != [] %}\
-  - {{ key | replace('_', ' ') | title }}: {{ val }}{% endfor %}\
+{% for r in resources[service_type] %}
+- **{{ r.name or r.id }}** {% if r.region %}({{ r.region }}){% endif %}
+{% for key, val in r.items() if key not in ['id', 'arn', 'type', 'region', 'name', 'tags', 'event_source_arns', 'integration_uris', 'trust_policy_principals', 'security_groups', 'origins', 'allowed_actions', 'allowed_resources', 'inbound_rules', 'outbound_rules'] and val is not none and val != '' and val != [] %}
+  - {{ key | replace('_', ' ') | title }}: {{ val }}
+{% endfor %}
 {% endfor %}
 
 {% endif %}{% endfor %}

@@ -16,17 +16,25 @@ console = Console()
 
 
 class Scanner:
-    def __init__(self, role_arn, region=None, session_name="cartographer", external_id=None):
+    def __init__(self, role_arn=None, region=None, session_name="cartographer",
+                 external_id=None, use_current_credentials=False):
         self.role_arn = role_arn
         self.region = region
         self.session_name = session_name
         self.external_id = external_id
+        self.use_current_credentials = use_current_credentials
         self.credentials = None
         self.account_id = None
 
     def assume_role(self):
-        """Assume the target IAM role via STS."""
+        """Assume the target IAM role via STS, or use current credentials."""
         sts = boto3.client("sts")
+
+        if self.use_current_credentials:
+            identity = sts.get_caller_identity()
+            self.account_id = identity["Account"]
+            return
+
         params = {
             "RoleArn": self.role_arn,
             "RoleSessionName": self.session_name,
@@ -40,7 +48,9 @@ class Scanner:
         self.account_id = response["AssumedRoleUser"]["Arn"].split(":")[4]
 
     def _get_session(self, region):
-        """Create a boto3 session with assumed role credentials for a given region."""
+        """Create a boto3 session for a given region."""
+        if self.use_current_credentials:
+            return boto3.Session(region_name=region)
         return boto3.Session(
             aws_access_key_id=self.credentials["AccessKeyId"],
             aws_secret_access_key=self.credentials["SecretAccessKey"],

@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import zipfile
 
 import click
 from rich.console import Console
@@ -24,20 +25,25 @@ def main():
 
 
 @main.command()
-@click.option("--role-arn", required=True, help="IAM role ARN to assume for scanning")
+@click.option("--role-arn", default=None, help="IAM role ARN to assume for scanning")
+@click.option("--use-current-credentials", is_flag=True, help="Use current AWS credentials instead of assuming a role")
 @click.option("--region", default=None, help="AWS region to scan (default: all enabled regions)")
 @click.option("--output", "output_dir", default="./output", help="Output directory for results")
 @click.option("--json-only", is_flag=True, help="Only output JSON inventory, skip diagram generation")
 @click.option("--audit/--no-audit", "run_audit", default=True, help="Run Well-Architected audit after scan")
 @click.option("--session-name", default="cartographer", help="STS session name")
 @click.option("--external-id", default=None, help="External ID for role assumption")
-def scan(role_arn, region, output_dir, json_only, run_audit, session_name, external_id):
+def scan(role_arn, use_current_credentials, region, output_dir, json_only, run_audit, session_name, external_id):
     """Scan an AWS account and generate architecture diagram."""
+    if not role_arn and not use_current_credentials:
+        raise click.UsageError("Either --role-arn or --use-current-credentials is required.")
+
     os.makedirs(output_dir, exist_ok=True)
 
+    identity_label = "current credentials" if use_current_credentials else role_arn
     console.print(Panel.fit(
         f"[bold blue]AWS Cartographer[/bold blue]\n"
-        f"Role: {role_arn}\n"
+        f"Identity: {identity_label}\n"
         f"Region: {region or 'all enabled regions'}\n"
         f"Output: {output_dir}",
         title="Scan Configuration",
@@ -49,6 +55,7 @@ def scan(role_arn, region, output_dir, json_only, run_audit, session_name, exter
         region=region,
         session_name=session_name,
         external_id=external_id,
+        use_current_credentials=use_current_credentials,
     )
 
     with console.status("[bold green]Assuming IAM role..."):
@@ -108,6 +115,16 @@ def scan(role_arn, region, output_dir, json_only, run_audit, session_name, exter
         else:
             console.print("[green]Audit: No critical or warning findings[/green]")
 
+    # Step 6: Zip all output files
+    zip_path = os.path.join(output_dir, "cartographer-output.zip")
+    output_files = [inventory_path, f"{diagram_path}.png", report_path]
+    if audit_path:
+        output_files.append(audit_path)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fpath in output_files:
+            zf.write(fpath, os.path.basename(fpath))
+    console.print(f"[green]Zipped output to {zip_path}[/green]")
+
     results_text = (
         f"[bold green]Scan complete![/bold green]\n\n"
         f"  Inventory: {inventory_path}\n"
@@ -116,6 +133,7 @@ def scan(role_arn, region, output_dir, json_only, run_audit, session_name, exter
     )
     if audit_path:
         results_text += f"\n  Audit:     {audit_path}"
+    results_text += f"\n  Bundle:    {zip_path}"
 
     console.print(Panel.fit(results_text, title="Results"))
 
