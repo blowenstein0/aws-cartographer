@@ -19,3 +19,4 @@ output/
 .env
 .env.local
 node_modules/
+INSIGHTS.md
