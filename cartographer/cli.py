@@ -30,10 +30,13 @@ def main():
 @click.option("--region", default=None, help="AWS region to scan (default: all enabled regions)")
 @click.option("--output", "output_dir", default="./output", help="Output directory for results")
 @click.option("--json-only", is_flag=True, help="Only output JSON inventory, skip diagram generation")
+@click.option("--agentic", is_flag=True, help="Use AI-powered diagram generation (requires Bedrock access)")
+@click.option("--bedrock-region", default="us-east-1", help="AWS region for Bedrock API calls")
+@click.option("--bedrock-model", default="us.anthropic.claude-haiku-4-5-20251001-v1:0", help="Bedrock model ID")
 @click.option("--audit/--no-audit", "run_audit", default=True, help="Run Well-Architected audit after scan")
 @click.option("--session-name", default="cartographer", help="STS session name")
 @click.option("--external-id", default=None, help="External ID for role assumption")
-def scan(role_arn, use_current_credentials, region, output_dir, json_only, run_audit, session_name, external_id):
+def scan(role_arn, use_current_credentials, region, output_dir, json_only, agentic, bedrock_region, bedrock_model, run_audit, session_name, external_id):
     """Scan an AWS account and generate architecture diagram."""
     if not role_arn and not use_current_credentials:
         raise click.UsageError("Either --role-arn or --use-current-credentials is required.")
@@ -83,10 +86,18 @@ def scan(role_arn, use_current_credentials, region, output_dir, json_only, run_a
         return
 
     # Step 3: Generate diagram
-    with console.status("[bold green]Generating architecture diagram..."):
-        diagram_path = os.path.join(output_dir, "architecture")
-        diagram_gen = DiagramGenerator(inventory)
+    diagram_path = os.path.join(output_dir, "architecture")
+    if agentic:
+        from cartographer.d2_diagram import AgenticDiagramGenerator
+        console.print("[bold blue]Using AI-powered diagram generation...[/bold blue]")
+        diagram_gen = AgenticDiagramGenerator(
+            inventory, region=bedrock_region, model_id=bedrock_model,
+        )
         diagram_gen.generate(diagram_path)
+    else:
+        with console.status("[bold green]Generating architecture diagram..."):
+            diagram_gen = DiagramGenerator(inventory)
+            diagram_gen.generate(diagram_path)
     console.print(f"[green]Diagram written to {diagram_path}.png[/green]")
 
     # Step 4: Generate report
@@ -115,14 +126,23 @@ def scan(role_arn, use_current_credentials, region, output_dir, json_only, run_a
         else:
             console.print("[green]Audit: No critical or warning findings[/green]")
 
-    # Step 6: Zip all output files
+    # Step 6: Zip output files and clean up intermediate files
     zip_path = os.path.join(output_dir, "cartographer-output.zip")
     output_files = [inventory_path, f"{diagram_path}.png", report_path]
+    svg_file = f"{diagram_path}.svg"
+    if os.path.exists(svg_file):
+        output_files.append(svg_file)
     if audit_path:
         output_files.append(audit_path)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for fpath in output_files:
             zf.write(fpath, os.path.basename(fpath))
+
+    # Remove intermediate .d2 file
+    d2_file = f"{diagram_path}.d2"
+    if os.path.exists(d2_file):
+        os.remove(d2_file)
+
     console.print(f"[green]Zipped output to {zip_path}[/green]")
 
     results_text = (
