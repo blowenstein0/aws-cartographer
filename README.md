@@ -39,6 +39,194 @@ ls output/
 5. **Document** -- A markdown report is generated with inventory, relationships, and observations
 6. **Bundle** -- All outputs are zipped into a single file
 
+## Sample Output
+
+Running `cartographer scan` produces four files in `./output/`. Here's what each one looks like.
+
+### report.md
+
+```markdown
+# AWS Architecture Report
+
+**Account:** 123456789012
+**Scanned:** 2025-04-11T14:32:08
+**Regions:** us-east-1, us-west-2
+
+---
+
+## Summary
+| Category | Service | Count |
+|----------|---------|-------|
+| Compute | Ec2 Instances | 4 |
+| Compute | Lambda Functions | 12 |
+| Storage & Database | S3 Buckets | 8 |
+| Storage & Database | Rds Instances | 2 |
+| Networking | Vpcs | 2 |
+| Networking | Load Balancers | 1 |
+| Security | Iam Roles | 15 |
+| Security | Security Groups | 9 |
+| Monitoring | Cloudwatch Alarms | 3 |
+
+**Total resources discovered: 56**
+
+---
+
+## Compute
+### Ec2 Instances
+- **web-server-01** (us-east-1)
+  - instance_type: t3.medium
+  - state: running
+  - vpc_id: vpc-0a1b2c3d
+  - public_ip: 52.14.83.22
+  - iam_role: arn:aws:iam::123456789012:instance-profile/web-role
+
+- **api-server-01** (us-east-1)
+  - instance_type: c5.large
+  - state: running
+  - vpc_id: vpc-0a1b2c3d
+  - iam_role: arn:aws:iam::123456789012:instance-profile/api-role
+
+...
+
+## Relationships
+| Source | Target | Type |
+|--------|--------|------|
+| i-0a1b2c3d4e5f | sg-0abc1234 | member_of_security_group |
+| i-0a1b2c3d4e5f | subnet-0aaa1111 | in_subnet |
+| arn:aws:lambda:...:process-orders | arn:aws:dynamodb:...:orders | iam_allowed_access |
+| arn:aws:elasticloadbalancing:...:app/web-alb | i-0a1b2c3d4e5f | routes_to |
+
+## Observations
+- 2 EC2 instance(s) have public IPs: web-server-01, api-server-01
+- 1 internet-facing load balancer(s) detected
+- 3 Lambda function(s) not configured with VPC
+- 1 RDS instance(s) in single-AZ deployment: analytics-db
+```
+
+### action_items.md
+
+```markdown
+# Well-Architected Audit Report
+
+**Account:** 123456789012
+**Scanned:** 2025-04-11T14:32:08
+**Total findings:** 18
+
+## Summary
+
+| Severity | Count |
+|----------|-------|
+| CRITICAL | 3 |
+| WARNING  | 9 |
+| INFO     | 6 |
+
+| Pillar | Critical | Warning | Info |
+|--------|----------|---------|------|
+| Security | 2 | 5 | 1 |
+| Reliability | 1 | 2 | 2 |
+| Performance | 0 | 1 | 2 |
+| Cost | 0 | 1 | 1 |
+| Operational Excellence | 0 | 0 | 0 |
+| Sustainability | 0 | 0 | 0 |
+
+---
+
+## Action Items
+
+### CRITICAL
+
+#### Security group allows SSH from 0.0.0.0/0 `[cis-aws-3.0/5.2, pci-dss/1.3.1]`
+
+**Restrict SSH access to known CIDR ranges. Open SSH to the internet is a common attack vector.**
+
+| Resource | Name | Region |
+|----------|------|--------|
+| sg-0abc1234 | web-sg | us-east-1 |
+| sg-0def5678 | debug-sg | us-east-1 |
+
+#### CloudTrail not enabled in all regions `[cis-aws-3.0/3.1, soc2/CC7.2]`
+
+**Enable CloudTrail in all regions to ensure complete audit logging.**
+
+| Resource | Name | Region |
+|----------|------|--------|
+| 123456789012 | account | global |
+
+### WARNING
+
+#### S3 bucket versioning disabled `[cis-aws-3.0/2.1.3]`
+
+**Enable versioning to protect against accidental deletion and support recovery.**
+
+| Resource | Name | Region |
+|----------|------|--------|
+| logs-bucket-prod | logs-bucket-prod | us-east-1 |
+| temp-uploads | temp-uploads | us-east-1 |
+| ... and 1 more | | |
+```
+
+### inventory.json
+
+```json
+{
+  "account_id": "123456789012",
+  "scan_timestamp": "2025-04-11T14:32:08.000000",
+  "regions_scanned": ["us-east-1", "us-west-2"],
+  "services": {
+    "ec2_instances": [
+      {
+        "id": "i-0a1b2c3d4e5f",
+        "type": "ec2_instance",
+        "region": "us-east-1",
+        "name": "web-server-01",
+        "instance_type": "t3.medium",
+        "state": "running",
+        "vpc_id": "vpc-0a1b2c3d",
+        "subnet_id": "subnet-0aaa1111",
+        "security_groups": ["sg-0abc1234"],
+        "public_ip": "52.14.83.22",
+        "private_ip": "10.0.1.100",
+        "tags": { "Environment": "prod" }
+      }
+    ],
+    "lambda_functions": [
+      {
+        "id": "process-orders",
+        "type": "lambda_function",
+        "region": "us-east-1",
+        "name": "process-orders",
+        "runtime": "python3.12",
+        "memory": 512,
+        "timeout": 60,
+        "role": "arn:aws:iam::123456789012:role/lambda-orders-role"
+      }
+    ],
+    "s3_buckets": [
+      {
+        "id": "app-assets-prod",
+        "name": "app-assets-prod",
+        "region": "us-east-1",
+        "public_access_blocked": true,
+        "encryption": "AES256",
+        "versioning": "Enabled"
+      }
+    ]
+  },
+  "relationships": [
+    {
+      "source": "i-0a1b2c3d4e5f",
+      "target": "sg-0abc1234",
+      "type": "member_of_security_group"
+    },
+    {
+      "source": "process-orders",
+      "target": "arn:aws:dynamodb:us-east-1:123456789012:table/orders",
+      "type": "iam_allowed_access"
+    }
+  ]
+}
+```
+
 ## Installation
 
 ```bash
