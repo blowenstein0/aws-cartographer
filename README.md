@@ -43,6 +43,14 @@ ls output/
 
 Running `cartographer scan` produces four files in `./output/`. Here's what each one looks like.
 
+### architecture.svg
+
+The `--agentic` flag generates diagrams using a planner/generator/judge loop. Here's a sample for a typical web application account:
+
+![Sample architecture diagram](docs/sample-architecture.svg)
+
+Resources are color-coded by category: orange for compute, blue for storage/databases, purple for networking, pink for messaging, and red for security. VPCs render as containers with their resources nested inside.
+
 ### report.md
 
 ```markdown

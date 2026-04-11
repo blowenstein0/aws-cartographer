@@ -1,0 +1,211 @@
+direction: down
+
+# ── Edge / DNS Tier ──
+route53: "Route 53\nexample.com" {
+  shape: cloud
+  style.fill: "#8C4FFF"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+cloudfront: "CloudFront\nDistribution" {
+  shape: cloud
+  style.fill: "#8C4FFF"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+route53 -> cloudfront: "resolves to" {
+  style.stroke: "#2ECC71"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+# ── Static Assets ──
+s3_static: "S3\nstatic-assets" {
+  shape: cylinder
+  style.fill: "#3B48CC"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+cloudfront -> s3_static: "origin" {
+  style.stroke: "#9B5B96"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+# ── API Layer ──
+api_gw: "API Gateway\n/api/v1" {
+  shape: cloud
+  style.fill: "#8C4FFF"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+cloudfront -> api_gw: "routes /api/*" {
+  style.stroke: "#9B5B96"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+# ── Production VPC ──
+vpc: "Production VPC (10.0.0.0/16)" {
+  style.fill: "#E3F2FD"
+  style.opacity: 0.15
+  style.font-size: 24
+
+  alb: "Application\nLoad Balancer" {
+    shape: cloud
+    style.fill: "#8C4FFF"
+    style.font-color: "#FFFFFF"
+    style.font-size: 20
+  }
+
+  ec2_web: "EC2 Web Servers\nt3.medium (x2)" {
+    shape: hexagon
+    style.fill: "#FF9900"
+    style.font-size: 20
+  }
+
+  lambda_api: "Lambda\norder-processor" {
+    shape: hexagon
+    style.fill: "#FF9900"
+    style.font-size: 20
+  }
+
+  rds: "RDS PostgreSQL\ndb.r5.large (Multi-AZ)" {
+    shape: cylinder
+    style.fill: "#3B48CC"
+    style.font-color: "#FFFFFF"
+    style.font-size: 20
+  }
+
+  elasticache: "ElastiCache\nRedis Cluster" {
+    shape: cylinder
+    style.fill: "#3B48CC"
+    style.font-color: "#FFFFFF"
+    style.font-size: 20
+  }
+
+  nat: "NAT Gateway" {
+    shape: cloud
+    style.fill: "#8C4FFF"
+    style.font-color: "#FFFFFF"
+    style.font-size: 18
+  }
+
+  alb -> ec2_web: "routes to" {
+    style.stroke: "#FF6B35"
+    style.stroke-width: 3
+    style.font-size: 16
+  }
+
+  ec2_web -> rds: "reads/writes" {
+    style.stroke: "#3B48CC"
+    style.stroke-width: 3
+    style.font-size: 16
+  }
+
+  ec2_web -> elasticache: "session cache" {
+    style.stroke: "#3B48CC"
+    style.stroke-width: 3
+    style.font-size: 16
+  }
+
+  lambda_api -> rds: "reads/writes" {
+    style.stroke: "#3B48CC"
+    style.stroke-width: 3
+    style.font-size: 16
+  }
+}
+
+# ── External connections into VPC ──
+api_gw -> vpc.lambda_api: "invokes" {
+  style.stroke: "#3498DB"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+route53 -> vpc.alb: "resolves to" {
+  style.stroke: "#2ECC71"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+# ── Messaging ──
+sqs: "SQS\norder-queue" {
+  shape: queue
+  style.fill: "#E7157B"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+sns: "SNS\norder-notifications" {
+  shape: queue
+  style.fill: "#E7157B"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+sqs_dlq: "SQS\norder-dlq" {
+  shape: queue
+  style.fill: "#E7157B"
+  style.font-color: "#FFFFFF"
+  style.font-size: 18
+  style.stroke-dash: 5
+}
+
+vpc.lambda_api -> sqs: "publishes" {
+  style.stroke: "#E74C3C"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+sqs -> sns: "triggers" {
+  style.stroke: "#4ECCDC"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+sqs -> sqs_dlq: "failed msgs" {
+  style.stroke: "#E74C3C"
+  style.stroke-width: 2
+  style.stroke-dash: 5
+  style.font-size: 14
+}
+
+# ── Data Tier ──
+dynamodb: "DynamoDB\nevents-table" {
+  shape: cylinder
+  style.fill: "#3B48CC"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+s3_data: "S3\napp-data-bucket" {
+  shape: cylinder
+  style.fill: "#3B48CC"
+  style.font-color: "#FFFFFF"
+  style.font-size: 20
+}
+
+vpc.ec2_web -> s3_data: "writes logs" {
+  style.stroke: "#F39C12"
+  style.stroke-width: 2
+  style.font-size: 14
+}
+
+vpc.lambda_api -> dynamodb: "writes events" {
+  style.stroke: "#3B48CC"
+  style.stroke-width: 3
+  style.font-size: 16
+}
+
+# ── Monitoring ──
+cloudwatch: "CloudWatch\n3 Alarms" {
+  shape: oval
+  style.fill: "#E7157B"
+  style.font-color: "#FFFFFF"
+  style.font-size: 18
+}
