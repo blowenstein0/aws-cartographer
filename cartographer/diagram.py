@@ -44,16 +44,6 @@ SERVICE_NODE_MAP = {
     "cloudtrail_trails": Cloudtrail,
 }
 
-# Group services into categories for clustering
-CATEGORY_MAP = {
-    "Compute": ["ec2_instances", "lambda_functions", "ecs_clusters", "ecs_services", "eks_clusters", "batch_compute_environments"],
-    "Storage & Database": ["s3_buckets", "dynamodb_tables", "rds_instances", "rds_clusters", "elasticache_clusters", "efs_file_systems", "redshift_clusters"],
-    "Networking": ["load_balancers", "cloudfront_distributions", "route53_hosted_zones", "api_gateways", "api_gateways_v2", "nat_gateways"],
-    "Messaging": ["sqs_queues", "sns_topics", "eventbridge_rules", "step_functions", "kinesis_streams"],
-    "Security": ["kms_keys", "waf_web_acls", "acm_certificates"],
-    "Monitoring": ["cloudwatch_alarms", "cloudtrail_trails"],
-}
-
 RELATIONSHIP_COLORS = {
     "routes_to": "#FF6B35",
     "triggers": "#4ECCDC",

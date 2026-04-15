@@ -267,7 +267,6 @@ class Scanner:
                 sg_members.setdefault(sg_id, []).append(rds["arn"])
 
         # SG inbound rules that reference another SG -> network path
-        sg_index = {sg["id"]: sg for sg in services.get("security_groups", [])}
         seen_network_edges = set()
         for sg in services.get("security_groups", []):
             for rule in sg.get("inbound_rules", []):

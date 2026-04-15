@@ -174,8 +174,8 @@ class Auditor:
 
         if ctype == "iam_full_admin":
             actions = resource.get("allowed_actions", [])
-            resources = resource.get("allowed_resources", [])
-            return "*" in actions and "*" in resources
+            allowed_res = resource.get("allowed_resources", [])
+            return "*" in actions and "*" in allowed_res
 
         return False
 

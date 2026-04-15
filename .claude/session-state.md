@@ -1,0 +1,12 @@
+- Ran full-repo /simplify review across all Python files (~3700 LOC)
+- Fixed bug: agents.py VPC service type list was missing eks_clusters, efs_file_systems, redshift_clusters, batch_compute_environments — caused incomplete VPC detection in agentic diagrams
+- Fixed bug: handler.py os.environ["TARGET_ROLE_ARN"] → os.environ.get() to match empty-string guard
+- Fixed bug: ECS list_services now paginated (was silently truncating at 10 services per cluster)
+- Fixed bug: Route53 list_resource_record_sets now paginated (was truncating at 300 records)
+- Removed dead code: unused CATEGORY_MAP from diagram.py, unused sg_index from scanner.py
+- Extracted _strip_fences() helper in agents.py replacing 3 duplicated blocks
+- Added _get_name_tag() to BaseScanner, used across 5 scanner call sites
+- Fixed _scan_sqss typo → _scan_sqs in messaging.py
+- Fixed redundant (ImportError, Exception) → except Exception in d2_diagram.py
+- Fixed variable shadowing: resources → allowed_res in wellarchitected.py
+- All 108 tests passing after changes

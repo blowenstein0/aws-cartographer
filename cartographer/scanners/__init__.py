@@ -12,6 +12,13 @@ class BaseScanner:
         """Scan and return a dict of {service_name: [resources]}."""
         raise NotImplementedError
 
+    def _get_name_tag(self, resource):
+        """Extract the Name tag from an AWS resource's Tags list."""
+        for tag in resource.get("Tags", []):
+            if tag["Key"] == "Name":
+                return tag["Value"]
+        return ""
+
     def _safe_call(self, fn, default=None):
         """Call a function, return default on any AWS error."""
         try:

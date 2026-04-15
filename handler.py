@@ -13,7 +13,7 @@ from cartographer.report import ReportGenerator
 
 def lambda_handler(event, context):
     """Run a scan and upload results to S3."""
-    role_arn = os.environ["TARGET_ROLE_ARN"]
+    role_arn = os.environ.get("TARGET_ROLE_ARN", "")
     bucket = os.environ["RESULTS_BUCKET"]
     topic_arn = os.environ.get("NOTIFICATION_TOPIC_ARN")
 

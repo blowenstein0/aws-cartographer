@@ -7,7 +7,7 @@ class MessagingScanner(BaseScanner):
     def scan(self):
         results = {}
 
-        queues = self._scan_sqss()
+        queues = self._scan_sqs()
         if queues:
             results["sqs_queues"] = queues
 
@@ -31,7 +31,7 @@ class MessagingScanner(BaseScanner):
 
         return results
 
-    def _scan_sqss(self):
+    def _scan_sqs(self):
         sqs = self.session.client("sqs", region_name=self.region)
         queues = []
         urls = self._safe_call(lambda: sqs.list_queues().get("QueueUrls", []), default=[])

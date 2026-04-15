@@ -213,10 +213,7 @@ class StorageScanner(BaseScanner):
         file_systems = []
         raw = self._safe_call(lambda: efs.describe_file_systems()["FileSystems"], default=[])
         for fs in raw:
-            name = ""
-            for tag in fs.get("Tags", []):
-                if tag["Key"] == "Name":
-                    name = tag["Value"]
+            name = self._get_name_tag(fs)
             file_systems.append({
                 "id": fs["FileSystemId"],
                 "arn": fs.get("FileSystemArn"),

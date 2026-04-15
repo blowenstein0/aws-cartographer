@@ -38,10 +38,7 @@ class ComputeScanner(BaseScanner):
         for page in self._safe_call(lambda: paginator.paginate(), default=[]):
             for reservation in page.get("Reservations", []):
                 for inst in reservation.get("Instances", []):
-                    name = ""
-                    for tag in inst.get("Tags", []):
-                        if tag["Key"] == "Name":
-                            name = tag["Value"]
+                    name = self._get_name_tag(inst)
                     instances.append({
                         "id": inst["InstanceId"],
                         "type": "ec2_instance",
@@ -122,16 +119,25 @@ class ComputeScanner(BaseScanner):
                 "capacity_providers": c.get("capacityProviders", []),
             })
 
-            # Scan services in each cluster
-            svc_arns = self._safe_call(
-                lambda: ecs.list_services(cluster=c["clusterArn"])["serviceArns"],
+            # Scan services in each cluster (paginate — default limit is 10)
+            svc_arns = []
+            svc_paginator = ecs.get_paginator("list_services")
+            for svc_page in self._safe_call(
+                lambda: svc_paginator.paginate(cluster=c["clusterArn"]),
                 default=[],
-            )
+            ):
+                svc_arns.extend(svc_page.get("serviceArns", []))
+
             if svc_arns:
-                described_svcs = self._safe_call(
-                    lambda: ecs.describe_services(cluster=c["clusterArn"], services=svc_arns)["services"],
-                    default=[],
-                )
+                # describe_services accepts max 10 ARNs per call
+                described_svcs = []
+                for i in range(0, len(svc_arns), 10):
+                    batch = svc_arns[i:i + 10]
+                    batch_result = self._safe_call(
+                        lambda: ecs.describe_services(cluster=c["clusterArn"], services=batch)["services"],
+                        default=[],
+                    )
+                    described_svcs.extend(batch_result)
                 for svc in described_svcs:
                     services.append({
                         "arn": svc["serviceArn"],
