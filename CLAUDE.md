@@ -1,9 +1,12 @@
 # AWS Cartographer
 
 ## Architecture
-- **cartographer/** — Python package: CLI entry point, service scanners, diagram generator, report writer
-- **infra/** — CDK stack: optional Lambda-based scheduled scanning with S3 storage
-- **tests/** — pytest tests using moto for AWS mocking
+- **Runtime:** Python 3.9+
+- **Deployment:** CLI tool (local) or optional AWS Lambda via CDK (7-day schedule)
+- **Infra:** S3 (scan outputs), Lambda (scheduled scanning), IAM/STS (cross-account role assumption)
+- **cartographer/** — CLI entry point, service scanners, diagram generator, report writer
+- **infra/** — CDK stack for Lambda-based scheduled scanning
+- **tests/** — pytest with moto for AWS mocking
 
 ## Key Details
 - Single entry point: `cartographer scan --role-arn <ARN>`

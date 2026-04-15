@@ -7,6 +7,16 @@ from collections import defaultdict
 import boto3
 
 
+def _strip_fences(text):
+    """Strip markdown code fences from LLM response text."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1]
+    if text.endswith("```"):
+        text = text[:-3].strip()
+    return text
+
+
 class BedrockAgent:
     """Wrapper for invoking Claude on Amazon Bedrock."""
 
@@ -90,8 +100,9 @@ def detect_patterns(inventory):
     vpc_members = defaultdict(lambda: {"name": "", "resources": defaultdict(list)})
 
     for stype in ["ec2_instances", "lambda_functions", "rds_instances", "rds_clusters",
-                   "elasticache_clusters", "ecs_clusters", "ecs_services", "load_balancers",
-                   "nat_gateways"]:
+                   "elasticache_clusters", "ecs_clusters", "ecs_services", "eks_clusters",
+                   "load_balancers", "nat_gateways", "efs_file_systems", "redshift_clusters",
+                   "batch_compute_environments"]:
         for r in services.get(stype, []):
             vpc_id = r.get("vpc_id") or (r.get("vpc_config") or {}).get("VpcId")
             if vpc_id:
@@ -490,13 +501,7 @@ and structural (in_subnet, member_of_security_group, iam_allowed_access).
         user_msg += "Produce the JSON layout plan. Return ONLY valid JSON, no markdown fences."
 
         response = self.agent.invoke(self.SYSTEM_PROMPT, user_msg, max_tokens=4096)
-
-        text = response.strip()
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1]
-        if text.endswith("```"):
-            text = text[:-3].strip()
-        return json.loads(text)
+        return json.loads(_strip_fences(response))
 
     def _summarize_inventory(self, inventory):
         """Create a compact inventory summary for the planner."""
@@ -592,12 +597,7 @@ Return ONLY D2 code. No markdown fences. No explanations.
         user_msg += "\n\nGenerate D2 code now. Return ONLY D2 code, no markdown fences."
 
         response = self.agent.invoke(self.SYSTEM_PROMPT, user_msg, max_tokens=8192)
-        text = response.strip()
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1]
-        if text.endswith("```"):
-            text = text[:-3].strip()
-        return text
+        return _strip_fences(response)
 
 
 class JudgeAgent:
@@ -650,10 +650,4 @@ Score 7+ passes. Return ONLY valid JSON.
             max_tokens=2048,
             images=[(png_bytes, "image/png")],
         )
-
-        text = response.strip()
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1]
-        if text.endswith("```"):
-            text = text[:-3].strip()
-        return json.loads(text)
+        return json.loads(_strip_fences(response))

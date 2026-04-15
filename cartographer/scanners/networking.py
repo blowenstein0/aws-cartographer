@@ -66,10 +66,7 @@ class NetworkingScanner(BaseScanner):
             flow_logs_by_vpc.setdefault(fl["ResourceId"], []).append(fl)
 
         for vpc in raw:
-            name = ""
-            for tag in vpc.get("Tags", []):
-                if tag["Key"] == "Name":
-                    name = tag["Value"]
+            name = self._get_name_tag(vpc)
             vpc_id = vpc["VpcId"]
             vpcs.append({
                 "id": vpc_id,
@@ -89,10 +86,7 @@ class NetworkingScanner(BaseScanner):
         subnets = []
         raw = self._safe_call(lambda: ec2.describe_subnets()["Subnets"], default=[])
         for s in raw:
-            name = ""
-            for tag in s.get("Tags", []):
-                if tag["Key"] == "Name":
-                    name = tag["Value"]
+            name = self._get_name_tag(s)
             subnets.append({
                 "id": s["SubnetId"],
                 "type": "subnet",
@@ -161,10 +155,7 @@ class NetworkingScanner(BaseScanner):
         nats = []
         raw = self._safe_call(lambda: ec2.describe_nat_gateways()["NatGateways"], default=[])
         for ng in raw:
-            name = ""
-            for tag in ng.get("Tags", []):
-                if tag["Key"] == "Name":
-                    name = tag["Value"]
+            name = self._get_name_tag(ng)
             nats.append({
                 "id": ng["NatGatewayId"],
                 "type": "nat_gateway",
@@ -277,11 +268,14 @@ class NetworkingScanner(BaseScanner):
                 "record_count": zone.get("ResourceRecordSetCount"),
             })
 
-            # Get records for this zone
-            zone_records = self._safe_call(
-                lambda: r53.list_resource_record_sets(HostedZoneId=zone["Id"])["ResourceRecordSets"],
+            # Get records for this zone (paginate — default limit is 300)
+            zone_records = []
+            paginator = r53.get_paginator("list_resource_record_sets")
+            for page in self._safe_call(
+                lambda: paginator.paginate(HostedZoneId=zone["Id"]),
                 default=[],
-            )
+            ):
+                zone_records.extend(page.get("ResourceRecordSets", []))
             for rec in zone_records:
                 alias_target = None
                 if "AliasTarget" in rec:

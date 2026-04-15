@@ -183,7 +183,7 @@ class AgenticDiagramGenerator:
             if max_pixels > 0:
                 kwargs["output_width"] = max_pixels
             return cairosvg.svg2png(**kwargs)
-        except (ImportError, Exception):
+        except Exception:
             pass
 
         return None
